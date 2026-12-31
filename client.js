@@ -49,7 +49,7 @@ window.__ModuleLoader__.load({
       'mode.auto': '默认批准（可逐个停用）',
       'status.pending': '待批准',
       'status.connected': '已连接',
-      'status.idle': '已批准（未挂载）',
+      'status.idle': '待挂载',
       'status.starting': '连接中',
       'status.error': '错误',
       'status.disabled': '已停用',
@@ -71,7 +71,7 @@ window.__ModuleLoader__.load({
       'header.error': '{n} 个异常',
       'header.empty': '无服务器',
       'header.noWorkspace': '未归属工作区',
-      'header.panelTitle': '当前会话的 MCP 管理',
+      'header.panelTitle': 'MCP 管理',
       'header.openManager': '全部工作区',
       'header.close': '关闭',
     }
@@ -115,7 +115,7 @@ window.__ModuleLoader__.load({
       'mode.auto': 'Approved by default (disable per server)',
       'status.pending': 'Pending approval',
       'status.connected': 'Connected',
-      'status.idle': 'Approved (not mounted)',
+      'status.idle': 'Not mounted',
       'status.starting': 'Connecting',
       'status.error': 'Error',
       'status.disabled': 'Disabled',
@@ -137,7 +137,7 @@ window.__ModuleLoader__.load({
       'header.error': '{n} errors',
       'header.empty': 'No servers',
       'header.noWorkspace': 'No workspace',
-      'header.panelTitle': 'MCP management for this session',
+      'header.panelTitle': 'MCP',
       'header.openManager': 'All workspaces',
       'header.close': 'Close',
     }
@@ -194,6 +194,16 @@ window.__ModuleLoader__.load({
       return data
     }
 
+    function Spinner({ size = 12 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': 'true',
+        style: { display: 'inline-block', verticalAlign: 'middle', flex: 'none' },
+      },
+        h('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', strokeOpacity: 0.25, strokeWidth: 3 }),
+        h('path', { d: 'M21 12a9 9 0 0 0-9-9', fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round' },
+          h('animateTransform', { attributeName: 'transform', type: 'rotate', from: '0 12 12', to: '360 12 12', dur: '0.8s', repeatCount: 'indefinite' })))
+    }
+
     function Badge({ tone, children }) {
       const colors = {
         ok: ['var(--dsw-alias-success-bg, rgba(34,160,80,0.14))', 'var(--dsw-alias-success, #1c8a4b)'],
@@ -207,7 +217,7 @@ window.__ModuleLoader__.load({
 
     function statusTone(status) {
       if (status === 'connected') return 'ok'
-      if (status === 'pending' || status === 'starting' || status === 'idle' || status === 'global') return 'warn'
+      if (status === 'pending' || status === 'starting' || status === 'global') return 'warn'
       if (status === 'error') return 'bad'
       return 'neutral'
     }
@@ -242,11 +252,14 @@ window.__ModuleLoader__.load({
       const canRevoke = mode !== 'auto' && server.approved
       const canProbe = server.mountable && server.approved && server.enabled !== false && server.status !== 'disabled' && server.status !== 'global'
       const canRetry = server.mountable && server.approved && (server.status === 'error' || server.status === 'starting' || server.status === 'idle')
+      const showSpinner = isBusy || server.status === 'starting'
       return h('div', { style: card },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
           h('span', { style: { ...mono, fontWeight: 600 } }, server.name),
-          h(Badge, { tone: statusTone(server.status) }, t(`status.${server.status}`)),
-          server.approved && h(Badge, { tone: 'ok' }, t('approved')),
+          h(Badge, { tone: statusTone(server.status) },
+            h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } },
+              showSpinner && h(Spinner, { size: 10 }),
+              t(`status.${server.status}`))),
           h('span', { style: { flex: 1 } }),
           canApprove && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'approve', workspaceId, name: server.name }) }, t('approve')),
           canRevoke && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'revoke', workspaceId, name: server.name }) }, t('revoke')),
@@ -395,6 +408,7 @@ window.__ModuleLoader__.load({
               const id = workspace.workspace.id
               const servers = workspace.servers || []
               const pending = servers.filter((server) => server.status === 'pending').length
+              const connected = servers.filter((server) => server.status === 'connected').length
               const active = id === selectedId
               return h('button', {
                 key: id,
@@ -411,7 +425,7 @@ window.__ModuleLoader__.load({
               },
                 h('div', { style: { fontWeight: active ? 600 : 500 } }, workspace.workspace.title || id),
                 h('div', { style: { ...muted, wordBreak: 'break-all' } }, workspace.workspace.rootDir || ''),
-                h('div', { style: muted }, `${servers.length} · ${t('pendingShort')} ${pending}`))
+                h('div', { style: muted }, `${servers.length} · ${t('status.connected')} ${connected}${pending > 0 ? ` · ${t('pendingShort')} ${pending}` : ''}`))
             })),
           h('div', { style: { flex: '1 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' } },
             !selected && h('div', { style: muted }, t('noSelection')),
@@ -581,22 +595,26 @@ window.__ModuleLoader__.load({
       const errors = servers.filter((server) => server.status === 'error').length
       const connected = servers.filter((server) => server.status === 'connected').length
       let detail = summary === null ? '…' : t('header.empty')
-      let tone = 'var(--dsw-alias-border-primary, rgba(128,128,128,0.35))'
+      let dot = 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.6))'
       if (summary?.workspace === null) detail = t('header.noWorkspace')
       else if (pending > 0) {
         detail = t('header.pending').replace('{n}', String(pending))
-        tone = 'var(--dsw-alias-warning, #a86a00)'
+        dot = 'var(--dsw-alias-warning, #a86a00)'
       } else if (errors > 0) {
         detail = t('header.error').replace('{n}', String(errors))
-        tone = 'var(--dsw-alias-error, #c0392b)'
-      } else if (servers.length > 0) detail = t('header.connected').replace('{n}', String(connected))
+        dot = 'var(--dsw-alias-error, #c0392b)'
+      } else if (servers.length > 0) {
+        detail = t('header.connected').replace('{n}', String(connected))
+        dot = 'var(--dsw-alias-success, #1c8a4b)'
+      }
+      const count = pending > 0 ? pending : errors
 
       return h('span', { ref: rootRef, style: { position: 'relative', display: 'inline-flex' } },
         h('button', {
           ref: buttonRef,
           type: 'button',
-          title: t('header.title'),
-          'aria-label': `${t('tab.title')}: ${detail}`,
+          title: `${t('header.title')} · ${detail}`,
+          'aria-label': `${t('tab.title')} ${detail}`,
           'aria-haspopup': 'dialog',
           'aria-expanded': open,
           onClick: () => {
@@ -604,10 +622,11 @@ window.__ModuleLoader__.load({
             place()
             setOpen(true)
           },
-          style: { ...button, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', borderColor: tone },
+          style: { ...button, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' },
         },
           h('span', { style: { fontWeight: 600 } }, t('tab.title')),
-          h('span', { style: { fontSize: '11px', opacity: 0.8 } }, detail)),
+          h('span', { style: { width: '6px', height: '6px', borderRadius: '50%', background: dot, display: 'inline-block', flex: 'none' } }),
+          count > 0 && h(Badge, { tone: pending > 0 ? 'warn' : 'bad' }, count)),
         open && anchor !== null && h('div', {
           'data-workspace-mcp-popover': 'true',
           role: 'dialog',
