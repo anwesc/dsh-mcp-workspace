@@ -1,0 +1,8 @@
+packages:
+  - .
+
+# Mirror the DSH profile: host packages come from the running installation via
+# peerDependencies, never from a local npm copy (dsh-scope/dsh-mcp-client hold
+# module-private scope state and must be the same instance as the host).
+nodeLinker: hoisted
+autoInstallPeers: false

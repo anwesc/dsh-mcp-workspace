@@ -1,6 +1,6 @@
 # 方案：dsh-workspace-mcp（工作区级 MCP 管理插件）
 
-状态：规划 v1.2（2026-12-31，M0 已完成、M1 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
+状态：规划 v1.3（2026-12-31，M0/M1/M2 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)、[M2.md](M2.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
 
 ## 1. 目标与不做的
 
@@ -19,7 +19,7 @@
 - **子代理**：子代理不继承父 agent 作用域里的工具（它绑到父的 preset generation），所以子代理也要单独挂一份；其工作区归属沿 `session.header.parentSession` 回溯（子代理会话本身不被 `resolveBySession` 识别）。
 - **Host 服务**：插件自己建一个隔离的 `McpClientHost`：`new McpClientHost(ctx.isolate('mcpClientHost'))`，只用于 `validate` / `probe` / `authorization`；未隔离的 ctx 里直接 `new McpClientHost(scope.ctx)` 会与全局 `mcpClientHost`（`McpServerManager`）冲突抛错。
 - **工作区身份**：`workspaceRegistry.resolveBySession(sessionId)`；子代理走父会话链；目录取 `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`；worktree / 切换 cwd 的会话继承主工作区配置（不按 cwd 重新找项目）。
-- **生命周期**：`agent/created` 解析工作区并挂载；子代理在监听器内 await 挂载完成（创建会 await 监听器）；新建顶层会话在 `agent/created` 时尚未 attach 到工作区，监听器返回后做短暂重试（实测约 20ms 后可解析）再挂载。`agent/pre-step` 只做身份校验/兜底，**不能依赖当步可见**（工具快照在 pre-step 之前已捕获）。`agent/disposed` 或空闲超时释放；文件变化用 `fs.watch`（不可递归时退化为目录 watch + 轮询）+ 防抖重挂。
+- **生命周期**：`agent/created` 解析工作区并挂载；子代理在监听器内有界 await 挂载完成（创建会 await 监听器，`activationWaitMs` 默认 5s，超时后台继续）；新建顶层会话在 `agent/created` 时尚未 attach 到工作区，监听器返回后做短暂重试（实测约 20ms 后可解析）再挂载。`agent/pre-step` 只做身份校验/兜底，**不能依赖当步可见**（工具快照在 pre-step 之前已捕获）。`agent/disposed` 释放；空闲超时释放默认关闭（`idleTimeoutMs: 0`，开启后下一轮首步有工具可见性竞态）；文件变化用 `fs.watch`（不可递归/出错时退化为 `fs.watchFile` 轮询）+ 250ms 防抖重挂。
 - **与全局同名**：per-agent 作用域与全局 root 作用域可同名共存（`activeServerNames` 按 scope 隔离）；工具同名时 agent 层会盖住全局层。默认策略仍是"全局优先"：挂载前查全局 `mcp-manager` 当前服务器，有同名就跳过并在面板标"被全局覆盖"（配置项可改）。
 
 ## 3. 配置来源与格式映射
@@ -98,22 +98,23 @@ dsh-workspace-mcp/
   3. Web preset 会话的 agent key 已被 preset 绑定，`bindScopeParent(agent, workspaceKey)` 抛 `already bound`；回退 per-agent 挂载正常。
   4. `agent/created`：新建顶层会话 `resolveBySession` 暂不可用（attach 之后约 20ms 才可解析）；已有会话可用；子代理恒为 undefined，需经 `parentSession` 回溯。`agent/pre-step` 时顶层可用，但工具快照已在 pre-step 前捕获。
   判定：采用**纯 per-agent 挂载**；1 用隔离 host 解决；其余设计不变。
-- **M1 配置解析层（已完成，2026-12-31）**：纯函数，离线单测（不接宿主、不挂 MCP）。实现口径与测试覆盖见 [M1.md](M1.md)；当前 `index.js` 仅为空壳，运行时留给 M2。
+- **M1 配置解析层（已完成，2026-12-31）**：纯函数，离线单测（不接宿主、不挂 MCP）。实现口径与测试覆盖见 [M1.md](M1.md)；运行时见 M2。
   - 工程骨架：`package.json`（`dsh.bundle.patch`、`exports`、`engines.dsh`、`peerDependencies`）、`src/model.js`、`src/adapters/{claude,cursor,vscode,codex,dsh-native}.js`、`src/merge.js`、`src/variables.js`、`tests/fixtures/`；ESM JS + JSDoc，无构建步骤，`node --test` 跑测试。
   - 五个来源：Claude `.mcp.json`、Cursor `.cursor/mcp.json`、VS Code `.vscode/mcp.json`（含 `inputs`/`${input:NAME}`）、Codex `.codex/config.toml`（`smol-toml`）、本插件 `.dsh/mcp.json`；低→高优先级合并，同名覆盖；只做只读解析，M1 不写文件。
   - 统一模型见 §3；`type: 'stdio'|'http'` 归一化；省略 transport 按有无 `url` 推断；sse/ws → 标"不支持传输"；名称不合 `[A-Za-z0-9_-]{1,32}` → error 条目；坏条目隔离。
   - 未映射字段（工具 allow/deny、autoApprove、`envFile` 等）按条目列出，不静默丢。
   - 变量解析（纯函数，可注入环境/文件内容）：`${VAR}` 顺序 项目 `.dsh/.env` → 项目 `.env` → 进程环境 → `$DSH_HOME/.credentials.yaml`；`${input:NAME}` 取配置 inputs；`${credential:REF}` 原样透传；缺失变量 → 该条 error，不挂载；掩码留给 M3。
   - 验收：五种格式 fixture（含坏条目、未映射字段、sse/ws、缺变量、非法名称、同名优先级覆盖）全部离线通过；不依赖宿主运行时；函数尽量同步纯函数。
-- **M2（下一步）**：运行时（按 agent 懒挂载/释放/热重挂）+ 全局同名策略；按 M0 结论实现 per-agent 挂载与子代理/新建会话解析。
-- **M3**：信任存储与指纹 + 右侧栏 Tab + 设置页 + 远程 API。
+- **M2 运行时（已完成，2026-12-31）**：`src/runtime.js` + `index.js` 接入宿主；每 (agent, server) 一个 fiber（隔离 host.validate + host.mount）；父链解析子代理、新建会话短重试；`agent/disposed` 释放、热重挂、全局同名跳过（`mcpManager`）；`ctx.workspaceMcp.snapshot()` 供 M3 面板使用。21 项单测全过；Desktop live 验证：本会话/新会话/子代理可见且子代理实际调用成功、其他工作区不可见、改名/删除 `.dsh/mcp.json` 热重挂生效。细节见 [M2.md](M2.md)。**尚未有信任门禁，不能常驻真实工作区。**
+- **M3（下一步）**：信任存储与指纹 + 右侧栏 Tab + 设置页 + 远程 API（先接信任门禁再挂载）。
 - **M4**：OAuth 透传、诊断、文档、安装说明（`dsh plugin add` / 本地 link 安装）、发布打包。
 
 ## 8. 风险
 
 - 已不再依赖 `createScope`/`bindScopeParent` 挂载；隔离 `McpClientHost` 是 rc 宿主行为，封装在 `src/runtime.js` 一处。
-- per-agent 挂载 → 进程数随会话和子代理增长（`npx`/`uvx` 类 stdio 服务器更明显）；用"空闲释放 + 懒挂载 + 可关单条"缓解；子代理各自一份实例，回收跟随子代理释放。
-- 新建顶层会话的首步竞态：工作区在创建后约 20ms 才 attach，MCP 挂载约 80ms 完成；用户抢在首步前挂载完则无工具。M2 需做短重试与（必要时）在提示注入前/`session/event` 侧提前触发挂载的验证；`agent/pre-step` 不能保证当步可见。
+- per-agent 挂载 → 进程数随会话和子代理增长（`npx`/`uvx` 类 stdio 服务器更明显）；用"空闲释放 + 懒挂载 + 可关单条"缓解；子代理各自一份实例，回收跟随子代理释放。空闲释放默认关闭（开启后下一轮首步有可见性竞态）。
+- 新建顶层会话的首步竞态：工作区在创建后约 20ms 才 attach，MCP 挂载约 80ms 完成；M2 已做 `[0,20,60,150,400,1000]ms` 短重试，但用户若抢在挂载完成前发首条消息，首步仍可能看不到工具；`agent/pre-step` 不能保证当步可见。
+- **M2 尚无信任门禁**：仓库里的 `.mcp.json`、`.codex/config.toml` 等会被直接挂载。M3 接上"默认待批准 + 指纹"前，插件不得常驻真实工作区。
 - 宿主包必须通过 `peerDependencies` 由 profile 解析层落到 DSH 安装里的同一模块实例，不能自带副本（dsh-scope 的 scope tag/父链是模块私有状态）。
 - 变量解析会读取项目 `.env`，密钥会进内存但不落盘、不进日志；面板掩码显示。
 - 宿主 mcp-client 只支持 stdio/streamable-http，兼容其他工具时 sse 等条目只能报"不支持"。

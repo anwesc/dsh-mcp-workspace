@@ -2,7 +2,7 @@
 
 工作区级 MCP 管理插件（DeepSeek Harness）。每个工作区自带一份 MCP 声明，只对该工作区的会话生效；直接读取 Claude Code、Cursor、VS Code、Codex 的 MCP 配置格式；仓库里的服务器默认要人工批准后才运行。
 
-> 状态：**M0 探针、M1 配置解析层已完成**（2026-12-31）。下一步是 M2（per-agent 运行时挂载，见 [docs/PLAN.md](docs/PLAN.md)）。
+> 状态：**M0/M1/M2 已完成**（2026-12-31），运行时已接入并能按 agent 挂载、热重挂。下一步是 M3（信任门禁 + 界面/RPC，见 [docs/PLAN.md](docs/PLAN.md)）。**M3 前不要常驻真实工作区：仓库配置会被直接挂载。**
 
 ## 文档
 
@@ -10,6 +10,7 @@
 - [docs/RESEARCH.md](docs/RESEARCH.md) — 前期调研：DSH 0.4.0-rc.2 的宿主能力、市面上相近插件及取舍。
 - [docs/M0-PROBE.md](docs/M0-PROBE.md) — M0 探针结论：作用域 host、工具可见性、preset 绑定、`resolveBySession` 时序。
 - [docs/M1.md](docs/M1.md) — M1 配置解析层：五个 adapter、统一模型、合并、变量解析与离线单测。
+- [docs/M2.md](docs/M2.md) — M2 运行时：per-agent 挂载、子代理/新会话解析、热重挂与 live 验证记录。
 - [docs/HANDOFF.md](docs/HANDOFF.md) — 切换到此目录继续工作时的交接说明。
 
 ## 目标能力（摘要）
