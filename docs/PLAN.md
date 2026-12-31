@@ -1,6 +1,6 @@
 # 方案：dsh-workspace-mcp（工作区级 MCP 管理插件）
 
-状态：规划 v1.3（2026-12-31，M0/M1/M2 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)、[M2.md](M2.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
+状态：规划 v1.4（2026-12-31，M0/M1/M2/M3 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)、[M2.md](M2.md)、[M3.md](M3.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
 
 ## 1. 目标与不做的
 
@@ -64,7 +64,7 @@
 
 - **右侧栏 Tab「MCP」**（`ctx.sidebarRightTabs` + `sidebar.right.pane.tab`）：只显示当前会话所属工作区的服务器；状态（连接中/已连接/失败/待批准/需要重新批准/被全局覆盖/不支持/错误）、工具数量、来源文件、变量缺失原因；操作：批准、开关、重试、测试连接（one-shot probe）、查看未映射字段。
 - **设置页**（MCP 管理）：列出所有已知工作区与各自合并后的配置；编辑/新增/删除 `.dsh/mcp.json` 的条目（只写本插件原生文件；别家只读）。
-- Host 服务通过 `@Remote` 暴露给浏览器（参考官方 `connectors` 服务模式）。
+- Host 服务通过同源 JSON HTTP 路由 `/workspace-mcp/api` 暴露给浏览器（M3 决策：无构建步骤，未用 Typert `@Remote`；见 M3.md）。
 - agent 工具：v1 只提供只读的 `workspace_mcp_status`（当前工作区的服务器、状态、诊断）。不提供写配置/批准的工具。
 
 ## 6. 工程结构
@@ -106,8 +106,8 @@ dsh-workspace-mcp/
   - 变量解析（纯函数，可注入环境/文件内容）：`${VAR}` 顺序 项目 `.dsh/.env` → 项目 `.env` → 进程环境 → `$DSH_HOME/.credentials.yaml`；`${input:NAME}` 取配置 inputs；`${credential:REF}` 原样透传；缺失变量 → 该条 error，不挂载；掩码留给 M3。
   - 验收：五种格式 fixture（含坏条目、未映射字段、sse/ws、缺变量、非法名称、同名优先级覆盖）全部离线通过；不依赖宿主运行时；函数尽量同步纯函数。
 - **M2 运行时（已完成，2026-12-31）**：`src/runtime.js` + `index.js` 接入宿主；每 (agent, server) 一个 fiber（隔离 host.validate + host.mount）；父链解析子代理、新建会话短重试；`agent/disposed` 释放、热重挂、全局同名跳过（`mcpManager`）；`ctx.workspaceMcp.snapshot()` 供 M3 面板使用。21 项单测全过；Desktop live 验证：本会话/新会话/子代理可见且子代理实际调用成功、其他工作区不可见、改名/删除 `.dsh/mcp.json` 热重挂生效。细节见 [M2.md](M2.md)。**尚未有信任门禁，不能常驻真实工作区。**
-- **M3（下一步）**：信任存储与指纹 + 右侧栏 Tab + 设置页 + 远程 API（先接信任门禁再挂载）。
-- **M4**：OAuth 透传、诊断、文档、安装说明（`dsh plugin add` / 本地 link 安装）、发布打包。
+- **M3 信任门禁 + 界面/API（已完成，2026-12-31）**：`src/trust.js`（SHA-256 指纹、按工作区/服务器的批准记录、默认 prompt、可配 auto）、`src/server.js`（同源 `/workspace-mcp/api`：状态、approve/revoke、setEnabled、writeNative）、`client.js`（右侧栏 MCP Tab：状态/批准/撤销/开关/诊断；设置页：列出全部工作区并编辑 `.dsh/mcp.json`）、运行时按批准过滤并 `refresh`。27 项单测全过；live 验证 prompt 不挂载 → 批准指纹后挂载 → 撤销后消失，客户端 slot `dsh-workspace-mcp/tab` 与 `settings.section: workspace-mcp` 已注册 active。细节/偏离见 [M3.md](M3.md)。
+- **M4（下一步）**：OAuth 透传、测试连接/重试/诊断、agent 只读工具 `workspace_mcp_status`、文档与安装说明（`dsh plugin add` / 本地 link）、发布打包；并补真实浏览器里的 UI 验收。
 
 ## 8. 风险
 

@@ -4,11 +4,12 @@
 
 - 本地目录：`D:\01_Code\github\dsh-workspace-mcp`（git 已初始化，分支 `main`）。
 - 远端仓库：https://github.com/anwesc/dsh-workspace-mcp（公开；初始提交已推送）。
-- 文档：`README.md`、`docs/PLAN.md`（方案 v1.3）、`docs/RESEARCH.md`、`docs/M0-PROBE.md`、`docs/M1.md`、`docs/M2.md`、`docs/HANDOFF.md`、`.gitignore`、`LICENSE`。
+- 文档：`README.md`、`docs/PLAN.md`（方案 v1.4）、`docs/RESEARCH.md`、`docs/M0-PROBE.md`、`docs/M1.md`、`docs/M2.md`、`docs/M3.md`、`docs/HANDOFF.md`、`.gitignore`、`LICENSE`。
 - **M0 已完成**：判定采用纯 per-agent 挂载（Web preset 会话不能 bindScopeParent 到工作区）；隔离 `McpClientHost` 只做 validate/probe；子代理经 `parentSession` 回溯工作区并单独挂载。细节与证据见 `docs/M0-PROBE.md`。
 - **M1 已完成**：`src/model.js`、五个 adapter、`src/merge.js`、`src/variables.js`、`src/config.js`、测试 fixture/单测。细节见 `docs/M1.md`。
 - **M2 已完成**：`src/runtime.js` + `index.js`（真实 Host 入口，提供 `ctx.workspaceMcp` 服务与 `snapshot()`）；per-agent/per-server 插件 fiber + 隔离 host；父链解析子代理、新建会话短重试、`agent/disposed` 释放、`fs.watch` 热重挂、全局同名跳过；`idleTimeoutMs` 默认 0（关）。21 项单测全过；Desktop live 验证记录见 `docs/M2.md`。
-- **下一步是 M3**：先接信任门禁（仓库配置默认待批准 + SHA-256 指纹），再做右侧栏 Tab / 设置页 / 远程 API。**M3 前不要把本插件常驻在真实工作区**（M2 会直接挂载仓库配置）。
+- **M3 已完成**：`src/trust.js`（SHA-256 指纹批准存储）、`src/server.js`（同源 HTTP API `/workspace-mcp/api`）、`client.js`（右侧栏 MCP Tab + 设置页，locale/主题 token）、运行时按批准过滤；默认 prompt，可配 `trust.mode: auto`。27 项单测全过；live 验证见 `docs/M3.md`（真实浏览器点击/视觉未验收）。
+- **下一步是 M4**：OAuth 透传、测试连接/重试/诊断、agent 只读工具 `workspace_mcp_status`、文档/安装/打包；补真实浏览器 UI 验收。
 
 ## 跑测试
 

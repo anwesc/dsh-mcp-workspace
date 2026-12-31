@@ -30,9 +30,11 @@ export function entryFingerprint(entry) {
 export function desiredEntries(config, options = {}) {
   const globalNames = options.globalNames ?? new Set()
   const globalPriority = options.globalPriority !== false
+  const isApproved = options.isApproved ?? (() => true)
   const mountable = []
   const overriddenGlobal = []
   const skipped = []
+  const pendingApproval = []
   for (const entry of config?.servers ?? []) {
     if (!isMountable(entry)) {
       skipped.push(entry)
@@ -42,9 +44,13 @@ export function desiredEntries(config, options = {}) {
       overriddenGlobal.push(entry.name)
       continue
     }
+    if (!isApproved(entry)) {
+      pendingApproval.push(entry)
+      continue
+    }
     mountable.push(entry)
   }
-  return { mountable, overriddenGlobal, skipped }
+  return { mountable, overriddenGlobal, skipped, pendingApproval }
 }
 
 function errorMessage(error) {
@@ -95,6 +101,7 @@ export class WorkspaceMcpRuntime {
       // so idle release stays opt-in until a pre-capture trigger is verified.
       idleTimeoutMs: options.idleTimeoutMs ?? 0,
       McpClientHost: options.McpClientHost,
+      isApproved: options.isApproved,
       loadConfig: options.loadConfig,
       logger: options.logger,
     }
@@ -377,6 +384,7 @@ export class WorkspaceMcpRuntime {
         servers: new Map(),
         overriddenGlobal: new Set(),
         skipped: new Map(),
+        pendingApproval: new Set(),
         lastActivity: Date.now(),
         reconcileTail: Promise.resolve(),
       }
@@ -396,11 +404,13 @@ export class WorkspaceMcpRuntime {
   async reconcileAgent(agentState, workspaceState) {
     if (this.disposed) return
     if (this.agents.get(agentState.agent.id) !== agentState) return
-    const { mountable, overriddenGlobal, skipped } = desiredEntries(workspaceState.config, {
+    const { mountable, overriddenGlobal, skipped, pendingApproval } = desiredEntries(workspaceState.config, {
       globalNames: this.globalServerNames(),
       globalPriority: this.options.globalPriority,
+      isApproved: (entry) => (typeof this.options.isApproved === 'function' ? this.options.isApproved(workspaceState.id, entry) : true),
     })
     agentState.overriddenGlobal = new Set(overriddenGlobal)
+    agentState.pendingApproval = new Set(pendingApproval.map((entry) => entry.name))
     agentState.skipped = new Map(skipped.map((entry) => [entry.name, entry.diagnostics
       .filter((item) => item.severity === 'error')
       .map((item) => `${item.code}: ${item.message}`)
@@ -496,6 +506,18 @@ export class WorkspaceMcpRuntime {
     }
   }
 
+  /** Reload one workspace's config from disk and reconcile its agents (used after approvals/config edits). */
+  async refresh(workspaceId) {
+    if (this.disposed) return
+    if (workspaceId === undefined) {
+      for (const state of this.workspaces.values()) await this.reloadWorkspace(state)
+      return
+    }
+    const state = this.workspaces.get(workspaceId)
+    if (state === undefined) return
+    await this.reloadWorkspace(state)
+  }
+
   /** Current runtime view (M3 builds its status surface on this). */
   snapshot() {
     return {
@@ -523,6 +545,7 @@ export class WorkspaceMcpRuntime {
           source: record.entry.source ?? null,
         })),
         overriddenGlobal: [...state.overriddenGlobal],
+        pendingApproval: [...state.pendingApproval],
         skipped: Object.fromEntries(state.skipped),
       })),
     }

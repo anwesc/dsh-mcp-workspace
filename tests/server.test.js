@@ -1,0 +1,210 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { createWorkspaceMcpApi } from '../src/server.js'
+import { TrustStore } from '../src/trust.js'
+
+function invoke(handler, options = {}) {
+  const { method = 'GET', url = '/workspace-mcp/api', body, headers = {} } = options
+  return new Promise((resolve, reject) => {
+    const request = new Readable({ read() {} })
+    request.method = method
+    request.url = url
+    request.headers = { host: '127.0.0.1:54727', ...headers }
+    const response = {
+      writeHead(status) { this.status = status },
+      end(text) {
+        resolve({ status: this.status, body: text ? JSON.parse(text) : null })
+      },
+    }
+    Promise.resolve(handler(request, response)).catch(reject)
+    if (body !== undefined) request.push(typeof body === 'string' ? body : JSON.stringify(body))
+    request.push(null)
+  })
+}
+
+function setup(options = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-workspace-mcp-server-'))
+  const workspaceDir = join(root, 'workspace')
+  mkdirSync(join(workspaceDir, '.dsh'), { recursive: true })
+  writeFileSync(join(workspaceDir, '.dsh', 'mcp.json'), JSON.stringify({
+    mcpServers: {
+      probe: { transport: 'stdio', command: 'node', args: ['server.js'] },
+    },
+  }, null, 2), 'utf8')
+  const workspace = { id: 'ws-1', title: 'Test Workspace', defaultEnvironmentId: 'env-1' }
+  const calls = { refresh: [] }
+  const ctx = {
+    get(name) {
+      if (name === 'workspaceRegistry') {
+        return {
+          get: (id) => (id === workspace.id ? workspace : id === 'ws-2' ? other : undefined),
+          list: () => [workspace, other],
+          environments: {
+            mainDirectory: (id) => (id === 'env-1' ? workspaceDir : join(root, 'other')),
+          },
+          resolveBySession: (id) => (id === 'session-1' ? workspace : undefined),
+        }
+      }
+      if (name === 'agents') return { get: () => undefined }
+      return undefined
+    },
+  }
+  const otherDir = join(root, 'other')
+  mkdirSync(otherDir, { recursive: true })
+  const other = { id: 'ws-2', title: 'Other', defaultEnvironmentId: 'env-2' }
+  const snapshot = { agents: [], workspaces: [] }
+  const runtime = {
+    options: { globalPriority: true },
+    snapshot: () => snapshot,
+    globalServerNames: () => new Set(),
+    refresh: async (workspaceId) => { calls.refresh.push(workspaceId) },
+    resolveWorkspace: () => workspace,
+  }
+  const trustStore = new TrustStore({ stateDir: join(root, 'state') })
+  const handler = createWorkspaceMcpApi({
+    ctx,
+    runtime,
+    trustStore,
+    trustMode: options.trustMode ?? 'prompt',
+    inputs: {},
+  })
+  return {
+    root,
+    workspaceDir,
+    otherDir,
+    workspace,
+    calls,
+    trustStore,
+    handler,
+    snapshot,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  }
+}
+
+test('api: GET session/all lists pending servers; approve/revoke call runtime.refresh', async () => {
+  const env = setup()
+  try {
+    const all = await invoke(env.handler, { url: '/workspace-mcp/api?all=1' })
+    assert.equal(all.status, 200)
+    assert.equal(all.body.ok, true)
+    assert.equal(all.body.mode, 'prompt')
+    assert.equal(all.body.workspaces.length, 2)
+    const view = all.body.workspaces.find((item) => item.workspace.id === 'ws-1')
+    assert.equal(view.servers.length, 1)
+    assert.equal(view.servers[0].name, 'probe')
+    assert.equal(view.servers[0].approved, false)
+    assert.equal(view.servers[0].status, 'pending')
+    assert.equal(view.servers[0].editable, true)
+    assert.match(view.nativeContent, /probe/)
+
+    const session = await invoke(env.handler, { url: '/workspace-mcp/api?sessionId=session-1' })
+    assert.equal(session.body.workspace.id, 'ws-1')
+    assert.equal(session.body.servers[0].status, 'pending')
+
+    const approved = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'approve', workspaceId: 'ws-1', name: 'probe' },
+    })
+    assert.equal(approved.status, 200)
+    assert.equal(approved.body.servers[0].approved, true)
+    assert.equal(approved.body.servers[0].status, 'idle')
+    assert.deepEqual(env.calls.refresh, ['ws-1'])
+    // A real entry gets the stored approval (the placeholder object above is not an entry).
+    const entry = {
+      name: 'probe',
+      transport: 'stdio',
+      command: 'node',
+      args: ['server.js'],
+      enabled: true,
+      source: { file: '.dsh/mcp.json', key: 'mcpServers.probe' },
+      diagnostics: [],
+      unmapped: [],
+    }
+    assert.equal(env.trustStore.isApproved('ws-1', entry), true)
+
+    const revoked = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'revoke', workspaceId: 'ws-1', name: 'probe' },
+    })
+    assert.equal(revoked.body.servers[0].status, 'pending')
+    assert.equal(env.trustStore.isApproved('ws-1', entry), false)
+    assert.deepEqual(env.calls.refresh, ['ws-1', 'ws-1'])
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('api: setEnabled and writeNative edit only .dsh/mcp.json with validation', async () => {
+  const env = setup()
+  try {
+    const disabled = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'setEnabled', workspaceId: 'ws-1', name: 'probe', enabled: false },
+    })
+    assert.equal(disabled.status, 200)
+    assert.equal(disabled.body.servers[0].status, 'disabled')
+    const onDisk = JSON.parse(readFileSync(join(env.workspaceDir, '.dsh', 'mcp.json'), 'utf8'))
+    assert.equal(onDisk.mcpServers.probe.enabled, false)
+
+    const invalid = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'writeNative', workspaceId: 'ws-1', content: '{ nope' },
+    })
+    assert.equal(invalid.status, 400)
+    assert.equal(invalid.body.code, 'invalid-json')
+    const afterInvalid = JSON.parse(readFileSync(join(env.workspaceDir, '.dsh', 'mcp.json'), 'utf8'))
+    assert.equal(afterInvalid.mcpServers.probe.enabled, false)
+
+    const content = JSON.stringify({
+      mcpServers: {
+        probe: { transport: 'stdio', command: 'node', args: ['server.js'] },
+        second: { transport: 'http', url: 'https://example/mcp' },
+      },
+    }, null, 2)
+    const written = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'writeNative', workspaceId: 'ws-1', content },
+    })
+    assert.equal(written.status, 200)
+    assert.deepEqual(written.body.servers.map((server) => server.name).sort(), ['probe', 'second'])
+    assert.equal(written.body.servers.find((server) => server.name === 'second').status, 'pending')
+    assert.equal(JSON.parse(readFileSync(join(env.workspaceDir, '.dsh', 'mcp.json'), 'utf8')).mcpServers.second.url, 'https://example/mcp')
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('api: trust auto mode approves without records; origin and action validation', async () => {
+  const env = setup({ trustMode: 'auto' })
+  try {
+    const auto = await invoke(env.handler, { url: '/workspace-mcp/api?all=1' })
+    const view = auto.body.workspaces.find((item) => item.workspace.id === 'ws-1')
+    assert.equal(view.servers[0].approved, true)
+    assert.equal(view.servers[0].status, 'idle')
+
+    const forbidden = await invoke(env.handler, { headers: { origin: 'http://evil.example' } })
+    assert.equal(forbidden.status, 403)
+
+    const badAction = await invoke(env.handler, { method: 'POST', body: { action: 'nope' } })
+    assert.equal(badAction.status, 400)
+    assert.equal(badAction.body.code, 'unknown-action')
+
+    const badMount = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'writeNative', workspaceId: 'ws-1', content: '{"mcpServers":{"bad":{"transport":"sse","url":"x"}}}' },
+    })
+    assert.equal(badMount.status, 200)
+    const approveBad = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'approve', workspaceId: 'ws-1', name: 'bad' },
+    })
+    assert.equal(approveBad.status, 400)
+    assert.equal(approveBad.body.code, 'not-mountable')
+  } finally {
+    env.cleanup()
+  }
+})

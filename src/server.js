@@ -1,0 +1,272 @@
+/** Same-origin HTTP JSON API for the MCP sidebar tab and settings page. */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { loadWorkspaceConfig } from './config.js'
+import { fingerprintEntry } from './trust.js'
+import { isMountable, isPlainObject } from './model.js'
+
+const BODY_LIMIT = 256 * 1024
+const API_PATH = '/workspace-mcp/api'
+
+class HttpError extends Error {
+  constructor(status, code, message) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+function loopbackAuthority(authority) {
+  if (typeof authority !== 'string' || authority === '') return null
+  let url
+  try { url = new URL(`http://${authority}`) } catch { return null }
+  const host = url.hostname.toLowerCase()
+  if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]' && host !== '::1') return null
+  return `${host}:${url.port}`
+}
+
+function isTrusted(request) {
+  const hostKey = loopbackAuthority(request?.headers?.host)
+  if (hostKey === null) return false
+  const origin = request?.headers?.origin
+  if (origin === undefined || origin === '') return true
+  try {
+    const url = new URL(origin)
+    if (url.protocol === 'dsh-app:') return true
+    return loopbackAuthority(url.host) === hostKey
+  } catch {
+    return false
+  }
+}
+
+function sendJson(response, status, value) {
+  response.writeHead(status, {
+    'cache-control': 'no-store',
+    'content-type': 'application/json; charset=utf-8',
+  })
+  response.end(JSON.stringify(value))
+}
+
+function readBody(request) {
+  return new Promise((resolvePromise, reject) => {
+    let size = 0
+    const chunks = []
+    request.on('data', (chunk) => {
+      size += chunk.length
+      if (size > BODY_LIMIT) {
+        reject(new HttpError(413, 'body-too-large', 'request body too large'))
+        request.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    request.on('end', () => resolvePromise(Buffer.concat(chunks).toString('utf8')))
+    request.on('error', reject)
+  })
+}
+
+function entrySummary(entry) {
+  return {
+    name: entry.name,
+    transport: entry.transport,
+    enabled: entry.enabled,
+    source: entry.source,
+    mountable: isMountable(entry),
+    fingerprint: fingerprintEntry(entry),
+    diagnostics: entry.diagnostics,
+    unmapped: entry.unmapped,
+    command: typeof entry.command === 'string' ? entry.command : undefined,
+    url: typeof entry.url === 'string' ? entry.url : undefined,
+    envKeys: entry.env === undefined ? [] : Object.keys(entry.env),
+    headerKeys: entry.headers === undefined ? [] : Object.keys(entry.headers),
+    argsCount: Array.isArray(entry.args) ? entry.args.length : 0,
+    editable: entry.source?.file === '.dsh/mcp.json',
+  }
+}
+
+/**
+ * @param {{
+ *   ctx: object,
+ *   runtime: import('./runtime.js').WorkspaceMcpRuntime,
+ *   trustStore: import('./trust.js').TrustStore,
+ *   trustMode: 'prompt'|'auto',
+ *   inputs?: Record<string, unknown>,
+ * }} options
+ */
+export function createWorkspaceMcpApi(options) {
+  const { ctx, runtime, trustStore, trustMode, inputs = {} } = options
+  const registry = () => ctx.get('workspaceRegistry')
+  const workspaceById = (workspaceId) => registry()?.get(workspaceId)
+
+  async function loadFor(workspace) {
+    const rootDir = registry().environments.mainDirectory(workspace.defaultEnvironmentId)
+    return { rootDir, config: await loadWorkspaceConfig(rootDir, { inputs }) }
+  }
+
+  function nativeFile(workspace) {
+    const rootDir = registry().environments.mainDirectory(workspace.defaultEnvironmentId)
+    return join(rootDir, '.dsh', 'mcp.json')
+  }
+
+  function readNativeContent(workspace) {
+    const file = nativeFile(workspace)
+    try { return existsSync(file) ? readFileSync(file, 'utf8') : '' } catch { return '' }
+  }
+
+  function writeNativeContent(workspace, content) {
+    const text = String(content ?? '').trim() === '' ? '{}\n' : String(content)
+    let parsed
+    try { parsed = JSON.parse(text) } catch (error) {
+      throw new HttpError(400, 'invalid-json', `JSON 解析失败：${error instanceof Error ? error.message : String(error)}`)
+    }
+    if (!isPlainObject(parsed)) throw new HttpError(400, 'invalid-root', '顶层必须是 JSON 对象')
+    if (parsed.mcpServers !== undefined && !isPlainObject(parsed.mcpServers)) {
+      throw new HttpError(400, 'invalid-servers', '"mcpServers" 必须是对象')
+    }
+    const file = nativeFile(workspace)
+    mkdirSync(dirname(file), { recursive: true })
+    const temp = `${file}.${process.pid}.tmp`
+    writeFileSync(temp, text.endsWith('\n') ? text : `${text}\n`, 'utf8')
+    renameSync(temp, file)
+  }
+
+  async function describeWorkspace(workspace, snapshot = runtime.snapshot()) {
+    const { rootDir, config } = await loadFor(workspace)
+    const agentRows = snapshot.agents.filter((agent) => agent.workspaceId === workspace.id)
+    const globalNames = runtime.globalServerNames()
+    const servers = config.servers.map((entry) => {
+      const summary = entrySummary(entry)
+      const approved = trustMode === 'auto' || trustStore.isApproved(workspace.id, entry)
+      const records = agentRows.flatMap((agent) => agent.servers
+        .filter((server) => server.name === entry.name)
+        .map((server) => ({ agentId: agent.agentId, state: server.state, ...(server.error === undefined ? {} : { error: server.error }) })))
+      let status
+      if (!entry.enabled) status = 'disabled'
+      else if (!summary.mountable) status = 'error'
+      else if (runtime.options.globalPriority && globalNames.has(entry.name)) status = 'global'
+      else if (!approved) status = 'pending'
+      else if (records.some((record) => record.state === 'ready')) status = 'connected'
+      else if (records.some((record) => record.state === 'error')) status = 'error'
+      else if (records.some((record) => record.state === 'starting')) status = 'starting'
+      else status = 'idle'
+      return { ...summary, approved, status, agents: records }
+    })
+    return {
+      workspace: { id: workspace.id, title: workspace.title, rootDir },
+      servers,
+      diagnostics: config.diagnostics,
+      nativeContent: readNativeContent(workspace),
+    }
+  }
+
+  async function workspaceEntries(workspace) {
+    const { config } = await loadFor(workspace)
+    return config
+  }
+
+  async function handlePost(payload) {
+    const action = payload.action
+    if (action === 'approve' || action === 'revoke') {
+      const workspace = workspaceById(payload.workspaceId)
+      if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
+      const name = typeof payload.name === 'string' ? payload.name : ''
+      if (!name) throw new HttpError(400, 'name-required', 'name 必填')
+      if (action === 'approve') {
+        const entry = (await workspaceEntries(workspace)).servers.find((item) => item.name === name)
+        if (entry === undefined) throw new HttpError(404, 'server-not-found', '服务器不存在')
+        if (!isMountable(entry)) throw new HttpError(400, 'not-mountable', '该条目当前不可挂载（存在错误或已停用）')
+        trustStore.approve(workspace.id, entry)
+      } else {
+        trustStore.revoke(workspace.id, name)
+      }
+      await runtime.refresh(workspace.id)
+      return await describeWorkspace(workspace)
+    }
+    if (action === 'setEnabled') {
+      const workspace = workspaceById(payload.workspaceId)
+      if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
+      const name = typeof payload.name === 'string' ? payload.name : ''
+      if (!name) throw new HttpError(400, 'name-required', 'name 必填')
+      const enabled = payload.enabled === true
+      const file = nativeFile(workspace)
+      let parsed
+      try {
+        parsed = JSON.parse(readFileSync(file, 'utf8'))
+      } catch (error) {
+        throw new HttpError(400, 'native-unreadable', `无法读取 .dsh/mcp.json：${error instanceof Error ? error.message : String(error)}`)
+      }
+      const raw = parsed?.mcpServers?.[name]
+      if (!isPlainObject(raw)) throw new HttpError(404, 'native-entry-not-found', '只有 .dsh/mcp.json 里的条目可开关')
+      raw.enabled = enabled
+      writeNativeContent(workspace, `${JSON.stringify(parsed, null, 2)}\n`)
+      await runtime.refresh(workspace.id)
+      return await describeWorkspace(workspace)
+    }
+    if (action === 'writeNative') {
+      const workspace = workspaceById(payload.workspaceId)
+      if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
+      writeNativeContent(workspace, payload.content)
+      await runtime.refresh(workspace.id)
+      return await describeWorkspace(workspace)
+    }
+    throw new HttpError(400, 'unknown-action', '未知操作')
+  }
+
+  return async function api(request, response) {
+    if (!isTrusted(request)) return sendJson(response, 403, { ok: false, error: 'forbidden origin' })
+    const method = String(request?.method ?? 'GET').toUpperCase()
+    try {
+      if (method === 'GET') {
+        const url = new URL(request.url || '/', 'http://localhost')
+        const snapshot = runtime.snapshot()
+        if (url.searchParams.get('all') === '1') {
+          const workspaces = await Promise.all((registry()?.list() ?? []).map(async (workspace) => {
+            try { return await describeWorkspace(workspace, snapshot) } catch (error) {
+              return {
+                workspace: {
+                  id: workspace.id,
+                  title: workspace.title,
+                  rootDir: (() => { try { return registry().environments.mainDirectory(workspace.defaultEnvironmentId) } catch { return '' } })(),
+                },
+                servers: [],
+                diagnostics: [{
+                  severity: 'error',
+                  code: 'load-failed',
+                  message: error instanceof Error ? error.message : String(error),
+                }],
+                nativeContent: '',
+              }
+            }
+          }))
+          return sendJson(response, 200, { ok: true, mode: trustMode, workspaces })
+        }
+        const sessionId = url.searchParams.get('sessionId')
+        let workspace
+        if (sessionId) {
+          const agent = ctx.get('agents')?.get(sessionId)
+          workspace = agent !== undefined ? runtime.resolveWorkspace(agent) : registry()?.resolveBySession(sessionId)
+        }
+        if (workspace === undefined) {
+          return sendJson(response, 200, { ok: true, mode: trustMode, workspace: null, servers: [], diagnostics: [], nativeContent: '' })
+        }
+        return sendJson(response, 200, { ok: true, mode: trustMode, ...(await describeWorkspace(workspace, snapshot)) })
+      }
+      if (method !== 'POST') return sendJson(response, 405, { ok: false, error: 'method not allowed' })
+      let payload
+      try {
+        payload = JSON.parse(await readBody(request) || '{}')
+      } catch (error) {
+        if (error instanceof HttpError) throw error
+        throw new HttpError(400, 'invalid-json', '请求体不是合法 JSON')
+      }
+      if (!isPlainObject(payload)) throw new HttpError(400, 'invalid-body', '请求体必须是对象')
+      const result = await handlePost(payload)
+      return sendJson(response, 200, { ok: true, mode: trustMode, ...result })
+    } catch (error) {
+      if (error instanceof HttpError) return sendJson(response, error.status, { ok: false, code: error.code, error: error.message })
+      return sendJson(response, 500, { ok: false, code: 'internal', error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+}
+
+export { API_PATH }
