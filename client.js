@@ -1,6 +1,6 @@
 /* Client half: right-sidebar MCP tab + settings page (M3). */
 window.__ModuleLoader__.load({
-  id: 'dsh-workspace-mcp-manager',
+  id: 'dsh-mcp-workspace',
   factory(require) {
     const React = require('react')
     const h = React.createElement
