@@ -1,6 +1,6 @@
 # dsh-mcp-workspace
 
-工作区级 MCP 管理插件（DeepSeek Harness）。每个工作区自带一份 MCP 声明，只对该工作区的会话生效；直接读取 Claude Code、Cursor、VS Code、Codex 的 MCP 配置格式；仓库里的服务器默认要人工批准后才运行。
+工作区级 MCP 管理插件（DeepSeek Harness）。每个工作区自带一份 MCP 声明，只对该工作区的会话生效；直接读取 Claude Code、Cursor、VS Code、Codex 的 MCP 配置格式；服务器默认批准并运行，可在界面里逐个停用（显式配置 `trust.mode: prompt` 才改回人工批准）。
 
 > 发布包名、仓库名、目录名均为 **`dsh-mcp-workspace`**（npm 上的 `dsh-workspace-mcp` 已被另一个项目占用，不要装错）。
 
