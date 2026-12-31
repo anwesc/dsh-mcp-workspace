@@ -36,7 +36,7 @@ function setup(options = {}) {
     },
   }, null, 2), 'utf8')
   const workspace = { id: 'ws-1', title: 'Test Workspace', defaultEnvironmentId: 'env-1' }
-  const calls = { refresh: [] }
+  const calls = { refresh: [], restart: [] }
   const ctx = {
     get(name) {
       if (name === 'workspaceRegistry') {
@@ -62,6 +62,7 @@ function setup(options = {}) {
     snapshot: () => snapshot,
     globalServerNames: () => new Set(),
     refresh: async (workspaceId) => { calls.refresh.push(workspaceId) },
+    restart: async (workspaceId) => { calls.restart.push(workspaceId) },
     resolveWorkspace: () => workspace,
   }
   const trustStore = new TrustStore({ stateDir: join(root, 'state') })
@@ -71,6 +72,7 @@ function setup(options = {}) {
     trustStore,
     trustMode: options.trustMode ?? 'prompt',
     inputs: {},
+    host: options.host,
   })
   return {
     root,
@@ -204,6 +206,48 @@ test('api: trust auto mode approves without records; origin and action validatio
     })
     assert.equal(approveBad.status, 400)
     assert.equal(approveBad.body.code, 'not-mountable')
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('api: probe requires approval and uses the host; retry calls runtime.restart', async () => {
+  let probed = 0
+  const env = setup({
+    host: {
+      validate: (config) => ({ ...config }),
+      probe: async () => {
+        probed += 1
+        return { ok: true, toolNames: ['ping'], truncated: false, durationMs: 5, closeConfirmed: true }
+      },
+    },
+  })
+  try {
+    const denied = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'probe', workspaceId: 'ws-1', name: 'probe' },
+    })
+    assert.equal(denied.status, 403)
+    assert.equal(denied.body.code, 'not-approved')
+    assert.equal(probed, 0)
+
+    await invoke(env.handler, { method: 'POST', body: { action: 'approve', workspaceId: 'ws-1', name: 'probe' } })
+    const probedResult = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'probe', workspaceId: 'ws-1', name: 'probe' },
+    })
+    assert.equal(probedResult.status, 200)
+    assert.equal(probed, 1)
+    assert.equal(probedResult.body.probe.ok, true)
+    assert.equal(probedResult.body.probe.name, 'probe')
+    assert.deepEqual(probedResult.body.probe.toolNames, ['ping'])
+
+    const retried = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'retry', workspaceId: 'ws-1' },
+    })
+    assert.equal(retried.status, 200)
+    assert.deepEqual(env.calls.restart, ['ws-1'])
   } finally {
     env.cleanup()
   }

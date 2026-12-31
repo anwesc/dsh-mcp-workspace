@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-mcp",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Workspace-scoped MCP servers for DeepSeek Harness: declare servers per workspace, share read-only configs from other tools, and require human approval for repository definitions.",
   "license": "MIT",
   "type": "module",
@@ -19,10 +19,12 @@
     "cordis.patch.yml",
     "src",
     "docs",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "check": "node --check index.js && node --check client.js"
   },
   "dependencies": {
     "smol-toml": "^1.6.0",

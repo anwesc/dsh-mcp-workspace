@@ -1,6 +1,6 @@
 # 方案：dsh-workspace-mcp（工作区级 MCP 管理插件）
 
-状态：规划 v1.4（2026-12-31，M0/M1/M2/M3 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)、[M2.md](M2.md)、[M3.md](M3.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
+状态：规划 v1.5（2026-12-31，M0–M4 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)、[M2.md](M2.md)、[M3.md](M3.md)、[M4.md](M4.md)、[INSTALL.md](INSTALL.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
 
 ## 1. 目标与不做的
 
@@ -107,7 +107,8 @@ dsh-workspace-mcp/
   - 验收：五种格式 fixture（含坏条目、未映射字段、sse/ws、缺变量、非法名称、同名优先级覆盖）全部离线通过；不依赖宿主运行时；函数尽量同步纯函数。
 - **M2 运行时（已完成，2026-12-31）**：`src/runtime.js` + `index.js` 接入宿主；每 (agent, server) 一个 fiber（隔离 host.validate + host.mount）；父链解析子代理、新建会话短重试；`agent/disposed` 释放、热重挂、全局同名跳过（`mcpManager`）；`ctx.workspaceMcp.snapshot()` 供 M3 面板使用。21 项单测全过；Desktop live 验证：本会话/新会话/子代理可见且子代理实际调用成功、其他工作区不可见、改名/删除 `.dsh/mcp.json` 热重挂生效。细节见 [M2.md](M2.md)。**尚未有信任门禁，不能常驻真实工作区。**
 - **M3 信任门禁 + 界面/API（已完成，2026-12-31）**：`src/trust.js`（SHA-256 指纹、按工作区/服务器的批准记录、默认 prompt、可配 auto）、`src/server.js`（同源 `/workspace-mcp/api`：状态、approve/revoke、setEnabled、writeNative）、`client.js`（右侧栏 MCP Tab：状态/批准/撤销/开关/诊断；设置页：列出全部工作区并编辑 `.dsh/mcp.json`）、运行时按批准过滤并 `refresh`。27 项单测全过；live 验证 prompt 不挂载 → 批准指纹后挂载 → 撤销后消失，客户端 slot `dsh-workspace-mcp/tab` 与 `settings.section: workspace-mcp` 已注册 active。细节/偏离见 [M3.md](M3.md)。
-- **M4（下一步）**：OAuth 透传、测试连接/重试/诊断、agent 只读工具 `workspace_mcp_status`、文档与安装说明（`dsh plugin add` / 本地 link）、发布打包；并补真实浏览器里的 UI 验收。
+- **M4 工具/诊断/文档/打包（已完成，2026-12-31）**：只读 agent 工具 `workspace_mcp_status`、API/界面"测试连接"（仅已批准条目）与"重试"（`runtime.restart`）、OAuth 配置透传说明、`docs/INSTALL.md` 点选安装/使用文档、`package.json` 0.1.0 与 `npm pack --dry-run` 校验（27 文件）。28 项单测全过；live 验证子代理调用 `workspace_mcp_status` 得到 `m4probe [connected] approved=true` 并实际调用 `mcp__m4probe__ping` 成功。详见 [M4.md](M4.md)。
+- **遗留（非阻塞）**：真实浏览器点击/视觉验收尚未做；`probe`/`retry` 仅离线单测未 live；交互式 OAuth 授权 UI 未做；未发布 npm。详见 [M4.md](M4.md)。
 
 ## 8. 风险
 

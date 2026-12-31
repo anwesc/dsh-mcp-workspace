@@ -518,6 +518,22 @@ export class WorkspaceMcpRuntime {
     await this.reloadWorkspace(state)
   }
 
+  /** Force a remount of every server for one workspace (used by the panel's retry action). */
+  async restart(workspaceId) {
+    if (this.disposed) return
+    const state = this.workspaces.get(workspaceId)
+    if (state === undefined) return
+    for (const agentId of [...state.agents]) {
+      const agentState = this.agents.get(agentId)
+      if (agentState === undefined) { state.agents.delete(agentId); continue }
+      for (const record of agentState.servers.values()) {
+        try { await record.fiber?.dispose() } catch { /* ignore */ }
+      }
+      agentState.servers.clear()
+    }
+    await this.reloadWorkspace(state)
+  }
+
   /** Current runtime view (M3 builds its status surface on this). */
   snapshot() {
     return {

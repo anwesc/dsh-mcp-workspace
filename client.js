@@ -23,6 +23,11 @@ window.__ModuleLoader__.load({
       'revoke': '撤销批准',
       'enable': '启用',
       'disable': '停用',
+      'probe': '测试连接',
+      'retry': '重试',
+      'probeOk': '连接成功',
+      'probeFail': '连接失败',
+      'tools': '工具',
       'details': '详情',
       'hideDetails': '收起',
       'source': '来源',
@@ -69,6 +74,11 @@ window.__ModuleLoader__.load({
       'revoke': 'Revoke',
       'enable': 'Enable',
       'disable': 'Disable',
+      'probe': 'Test connection',
+      'retry': 'Retry',
+      'probeOk': 'Connected',
+      'probeFail': 'Connection failed',
+      'tools': 'Tools',
       'details': 'Details',
       'hideDetails': 'Hide details',
       'source': 'Source',
@@ -188,6 +198,8 @@ window.__ModuleLoader__.load({
       const isBusy = busy === server.name
       const canApprove = server.status === 'pending' && server.mountable
       const canRevoke = mode !== 'auto' && server.approved
+      const canProbe = server.mountable && server.approved && server.status !== 'global'
+      const canRetry = server.mountable && server.approved && (server.status === 'error' || server.status === 'starting' || server.status === 'idle')
       return h('div', { style: card },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
           h('span', { style: { ...mono, fontWeight: 600 } }, server.name),
@@ -196,6 +208,8 @@ window.__ModuleLoader__.load({
           h('span', { style: { flex: 1 } }),
           canApprove && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'approve', workspaceId, name: server.name }) }, t('approve')),
           canRevoke && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'revoke', workspaceId, name: server.name }) }, t('revoke')),
+          canProbe && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'probe', workspaceId, name: server.name }) }, t('probe')),
+          canRetry && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'retry', workspaceId, name: server.name }) }, t('retry')),
           server.editable && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'setEnabled', workspaceId, name: server.name, enabled: !server.enabled }) }, server.enabled ? t('disable') : t('enable')),
           h('button', { style: button, onClick: () => setOpen(!open) }, open ? t('hideDetails') : t('details')),
         ),
@@ -268,6 +282,16 @@ window.__ModuleLoader__.load({
           h('button', { style: button, onClick: () => { void load(true) }, disabled: loading }, t('refresh')),
         ),
         error !== '' && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, error),
+        data?.probe && h('div', {
+          style: {
+            ...card,
+            background: 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.06))',
+            color: data.probe.ok ? 'var(--dsw-alias-success, #1c8a4b)' : 'var(--dsw-alias-error, #c0392b)',
+            fontSize: '12px',
+          },
+        }, data.probe.ok
+          ? `${data.probe.name}: ${t('probeOk')} · ${t('tools')}: ${(data.probe.toolNames || []).join(', ') || '—'} · ${data.probe.durationMs}ms`
+          : `${data.probe.name}: ${t('probeFail')} · ${data.probe.message}`),
         workspaceDiagnostics.map((item, index) => h('div', {
           key: `workspace-diagnostic-${index}`,
           style: { color: item.severity === 'error' ? 'var(--dsw-alias-error, #c0392b)' : 'var(--dsw-alias-text-secondary, inherit)', fontSize: '12px' },

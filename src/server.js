@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import { loadWorkspaceConfig } from './config.js'
 import { fingerprintEntry } from './trust.js'
-import { isMountable, isPlainObject } from './model.js'
+import { isMountable, isPlainObject, toMcpClientConfig } from './model.js'
 
 const BODY_LIMIT = 256 * 1024
 const API_PATH = '/workspace-mcp/api'
@@ -94,7 +94,7 @@ function entrySummary(entry) {
  * }} options
  */
 export function createWorkspaceMcpApi(options) {
-  const { ctx, runtime, trustStore, trustMode, inputs = {} } = options
+  const { ctx, runtime, trustStore, trustMode, inputs = {}, host } = options
   const registry = () => ctx.get('workspaceRegistry')
   const workspaceById = (workspaceId) => registry()?.get(workspaceId)
 
@@ -132,24 +132,13 @@ export function createWorkspaceMcpApi(options) {
 
   async function describeWorkspace(workspace, snapshot = runtime.snapshot()) {
     const { rootDir, config } = await loadFor(workspace)
-    const agentRows = snapshot.agents.filter((agent) => agent.workspaceId === workspace.id)
-    const globalNames = runtime.globalServerNames()
-    const servers = config.servers.map((entry) => {
-      const summary = entrySummary(entry)
-      const approved = trustMode === 'auto' || trustStore.isApproved(workspace.id, entry)
-      const records = agentRows.flatMap((agent) => agent.servers
-        .filter((server) => server.name === entry.name)
-        .map((server) => ({ agentId: agent.agentId, state: server.state, ...(server.error === undefined ? {} : { error: server.error }) })))
-      let status
-      if (!entry.enabled) status = 'disabled'
-      else if (!summary.mountable) status = 'error'
-      else if (runtime.options.globalPriority && globalNames.has(entry.name)) status = 'global'
-      else if (!approved) status = 'pending'
-      else if (records.some((record) => record.state === 'ready')) status = 'connected'
-      else if (records.some((record) => record.state === 'error')) status = 'error'
-      else if (records.some((record) => record.state === 'starting')) status = 'starting'
-      else status = 'idle'
-      return { ...summary, approved, status, agents: records }
+    const servers = workspaceServerViews({
+      runtime,
+      trustStore,
+      trustMode,
+      workspaceId: workspace.id,
+      config,
+      snapshot,
     })
     return {
       workspace: { id: workspace.id, title: workspace.title, rootDir },
@@ -207,6 +196,28 @@ export function createWorkspaceMcpApi(options) {
       if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
       writeNativeContent(workspace, payload.content)
       await runtime.refresh(workspace.id)
+      return await describeWorkspace(workspace)
+    }
+    if (action === 'probe') {
+      const workspace = workspaceById(payload.workspaceId)
+      if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
+      const name = typeof payload.name === 'string' ? payload.name : ''
+      if (!name) throw new HttpError(400, 'name-required', 'name 必填')
+      if (host === undefined) throw new HttpError(500, 'probe-unavailable', '测试连接不可用')
+      const entry = (await workspaceEntries(workspace)).servers.find((item) => item.name === name)
+      if (entry === undefined) throw new HttpError(404, 'server-not-found', '服务器不存在')
+      if (!isMountable(entry)) throw new HttpError(400, 'not-mountable', '该条目当前不可挂载')
+      if (trustMode !== 'auto' && !trustStore.isApproved(workspace.id, entry)) {
+        throw new HttpError(403, 'not-approved', '服务器尚未批准，不能测试连接')
+      }
+      const resolved = host.validate(toMcpClientConfig(entry), ['workspace-mcp', workspace.id, name])
+      const probe = await host.probe(resolved, { timeoutMs: 15_000 })
+      return { ...(await describeWorkspace(workspace)), probe: { name, ...probe } }
+    }
+    if (action === 'retry') {
+      const workspace = workspaceById(payload.workspaceId)
+      if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
+      await runtime.restart(workspace.id)
       return await describeWorkspace(workspace)
     }
     throw new HttpError(400, 'unknown-action', '未知操作')
@@ -270,3 +281,37 @@ export function createWorkspaceMcpApi(options) {
 }
 
 export { API_PATH }
+
+/**
+ * Compute the per-server view shared by the HTTP API and the agent status tool.
+ * @param {{
+ *   runtime: import('./runtime.js').WorkspaceMcpRuntime,
+ *   trustStore: import('./trust.js').TrustStore,
+ *   trustMode: 'prompt'|'auto',
+ *   workspaceId: string,
+ *   config: { servers: object[] },
+ *   snapshot?: object,
+ * }} options
+ */
+export function workspaceServerViews(options) {
+  const { runtime, trustStore, trustMode, workspaceId, config, snapshot = runtime.snapshot() } = options
+  const agentRows = snapshot.agents.filter((agent) => agent.workspaceId === workspaceId)
+  const globalNames = runtime.globalServerNames()
+  return (config.servers ?? []).map((entry) => {
+    const summary = entrySummary(entry)
+    const approved = trustMode === 'auto' || trustStore.isApproved(workspaceId, entry)
+    const records = agentRows.flatMap((agent) => agent.servers
+      .filter((server) => server.name === entry.name)
+      .map((server) => ({ agentId: agent.agentId, state: server.state, ...(server.error === undefined ? {} : { error: server.error }) })))
+    let status
+    if (!entry.enabled) status = 'disabled'
+    else if (!summary.mountable) status = 'error'
+    else if (runtime.options.globalPriority && globalNames.has(entry.name)) status = 'global'
+    else if (!approved) status = 'pending'
+    else if (records.some((record) => record.state === 'ready')) status = 'connected'
+    else if (records.some((record) => record.state === 'error')) status = 'error'
+    else if (records.some((record) => record.state === 'starting')) status = 'starting'
+    else status = 'idle'
+    return { ...summary, approved, status, agents: records }
+  })
+}

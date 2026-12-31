@@ -1,0 +1,67 @@
+# 安装与使用（点选为主）
+
+目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
+
+## 安装
+
+1. 打开 DeepSeek Harness 主界面。
+2. 左侧点 **Plugins**（插件）。
+3. 点 **Add plugin**（添加插件），选择本地目录 `D:\01_Code\github\dsh-workspace-mcp`（仓库根目录，含 `package.json`）。
+4. 安装完成后确认插件 **dsh-workspace-mcp** 处于启用状态；如提示需要刷新页面，按提示刷新。
+
+> 插件会从 DSH 安装里解析 `@deepseek-ai/dsh-mcp-client`、`@deepseek-ai/dsh-scope` 等宿主包；仓库里不要自己装这些 peer 的副本（本仓库的 `pnpm-workspace.yaml` 已设 `autoInstallPeers: false`）。
+
+卸载：在 **Plugins** 里找到 dsh-workspace-mcp → 停用/移除。
+
+## 配置一个工作区
+
+在目标工作区根目录建 `.dsh/mcp.json`（也可直接在设置页里改）：
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
+    },
+    "docs": {
+      "transport": "streamable-http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" }
+    }
+  }
+}
+```
+
+- 兼容只读读取：`.mcp.json`（Claude Code）、`.cursor/mcp.json`、`.vscode/mcp.json`、`.codex/config.toml`；同名按 低→高 覆盖，`.dsh/mcp.json` 最高。
+- `${VAR}` 顺序：项目 `.dsh/.env` → 项目 `.env` → 进程环境 → `$DSH_HOME/.credentials.yaml` 的 `refs`；缺失变量该条报错不挂载。
+- `${input:NAME}` 取插件配置的 `inputs`；`${credential:REF}` 原样交给 mcp-client（`expandTemplates` 自动打开）。
+- 只支持 stdio 与 streamable-http；sse/ws 会标"不支持传输"；环境变量/请求头/未映射字段会显示在详情里（不展示值）。
+
+## 批准与使用
+
+1. 打开一个在该工作区里的会话。
+2. 打开右侧栏（对话右上角的展开按钮），在添加/Guide 里选 **MCP**（或直接打开右侧栏的 MCP 标签页）。
+3. 服务器默认显示 **待批准**；点 **批准** 才会启动。批准绑定当前定义指纹（命令/参数/env/url/headers 等任一变化会重新变回待批准并停掉旧实例）。
+4. 已批准后可点 **测试连接**（一次性 probe）、**重试**（重新挂载）、**停用/启用**（只对 `.dsh/mcp.json` 条目）、**撤销批准**；点 **详情** 看诊断、未映射字段、环境变量键名与运行实例状态。
+5. 设置页：**Settings → MCP 管理**，列出全部工作区与服务器状态，编辑每个工作区的 `.dsh/mcp.json` 后点保存。
+
+信任模式默认 `prompt`（仓库配置需人工批准）。要跳过人工批准，可在插件配置里加：
+
+```yaml
+trust:
+  mode: auto
+```
+
+## 只读状态工具
+
+模型/子代理可调用只读工具 `workspace_mcp_status`，返回当前工作区的服务器、批准/挂载状态、诊断与未映射字段；它不能批准、写配置、启动进程或测试连接。批准和写配置只能在界面里由人操作。
+
+## 已知边界
+
+- 每个会话及每个子代理各挂一份 MCP 实例（Web preset 会话不能按工作区共享）。
+- 新建会话在第一条消息前若挂载尚未完成，第一步可能看不到该工作区的 MCP 工具（约几十毫秒级竞态）。
+- 交互式 OAuth 授权 UI 尚未提供；只透传 `oauth` 配置，需要凭据提供方已保存有效授权。
+- 详细需求/设计/测试记录见 `docs/PLAN.md` 与各里程碑文档。
