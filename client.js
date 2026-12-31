@@ -58,6 +58,21 @@ window.__ModuleLoader__.load({
       'status.global': '被全局覆盖',
       'requestFailed': '请求失败：',
       'noSelection': '请选择一个工作区。',
+      'workspacesTitle': '工作区',
+      'serversTitle': '本工作区的 MCP 服务器',
+      'pendingShort': '待批准',
+      'editorTitle': '编辑 .dsh/mcp.json（本插件原生配置）',
+      'editorHelp': '格式：{ "mcpServers": { "名称": { "transport": "stdio", "command": "命令", "args": ["参数"] } } }；HTTP 服务器用 "transport": "streamable-http" 和 "url"。服务器名只能含字母、数字、_、-。保存后立即生效；仓库配置里的服务器仍需在上方点「批准」才会启动。',
+      'editorExample': '示例：\n{\n  "mcpServers": {\n    "demo": { "transport": "stdio", "command": "npx", "args": ["-y", "some-mcp-server"] }\n  }\n}',
+      'fillExample': '填入示例模板',
+      'invalidJson': 'JSON 格式不对：',
+      'mustBeObject': ' 顶层必须是对象，形如 { "mcpServers": {...} }。',
+      'header.title': '打开当前会话的 MCP 管理',
+      'header.pending': '{n} 个待批准',
+      'header.connected': '{n} 个已连接',
+      'header.error': '{n} 个异常',
+      'header.empty': '无服务器',
+      'header.noWorkspace': '未归属工作区',
     }
     const en = {
       'tab.title': 'MCP',
@@ -108,6 +123,21 @@ window.__ModuleLoader__.load({
       'status.global': 'Overridden by global',
       'requestFailed': 'Request failed: ',
       'noSelection': 'Select a workspace.',
+      'workspacesTitle': 'Workspaces',
+      'serversTitle': 'MCP servers in this workspace',
+      'pendingShort': 'pending',
+      'editorTitle': 'Edit .dsh/mcp.json (native config)',
+      'editorHelp': 'Shape: { "mcpServers": { "name": { "transport": "stdio", "command": "cmd", "args": ["..."] } } }. For HTTP use "transport": "streamable-http" and "url". Server names allow letters, digits, _ and -. Saved changes apply immediately; repo-sourced servers still need Approve above before they start.',
+      'editorExample': 'Example:\n{\n  "mcpServers": {\n    "demo": { "transport": "stdio", "command": "npx", "args": ["-y", "some-mcp-server"] }\n  }\n}',
+      'fillExample': 'Fill example',
+      'invalidJson': 'Invalid JSON: ',
+      'mustBeObject': ' Top level must be an object like { "mcpServers": {...} }.',
+      'header.title': 'Open MCP management for this session',
+      'header.pending': '{n} pending',
+      'header.connected': '{n} connected',
+      'header.error': '{n} errors',
+      'header.empty': 'No servers',
+      'header.noWorkspace': 'No workspace',
     }
 
     const text = {
@@ -133,6 +163,16 @@ window.__ModuleLoader__.load({
     }
     const mono = { fontFamily: 'var(--dsw-alias-font-mono, ui-monospace, monospace)', fontSize: '12px' }
     const muted = { opacity: 0.7, fontSize: '12px' }
+    const EXAMPLE_CONFIG = JSON.stringify({
+      mcpServers: {
+        demo: {
+          transport: 'stdio',
+          command: 'npx',
+          args: ['-y', 'some-mcp-server'],
+          env: { API_KEY: '${API_KEY}' },
+        },
+      },
+    }, null, 2) + '\n'
 
     async function apiJson(url, init) {
       const response = await fetch(url, {
@@ -313,11 +353,14 @@ window.__ModuleLoader__.load({
 
     function McpSettingsPage({ t }) {
       const [data, setData] = useState(null)
+      const [selectedId, setSelectedId] = useState('')
       const [drafts, setDrafts] = useState({})
       const [dirty, setDirty] = useState({})
       const [errors, setErrors] = useState({})
       const [messages, setMessages] = useState({})
+      const [probes, setProbes] = useState({})
       const [loading, setLoading] = useState(true)
+      const [saving, setSaving] = useState('')
       const [busy, setBusy] = useState('')
       const dirtyRef = useRef({})
 
@@ -334,7 +377,11 @@ window.__ModuleLoader__.load({
             }
             return next
           })
-          setErrors((current) => ({ _global: '' }))
+          setErrors((current) => ({ ...current, _global: '' }))
+          setSelectedId((current) => {
+            const ids = (result.workspaces || []).map((workspace) => workspace.workspace.id)
+            return ids.includes(current) ? current : (ids[0] || '')
+          })
         } catch (failure) {
           setErrors((current) => ({ ...current, _global: t('requestFailed') + failure.message }))
         } finally {
@@ -344,34 +391,86 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { void load() }, [load])
 
+      const applyWorkspaceResult = useCallback((result, workspaceId) => {
+        setData((current) => {
+          if (!current) return current
+          const updated = {
+            workspace: result.workspace,
+            servers: result.servers || [],
+            diagnostics: result.diagnostics || [],
+            nativeContent: result.nativeContent || '',
+          }
+          return {
+            ...current,
+            mode: result.mode || current.mode,
+            workspaces: (current.workspaces || []).map((workspace) => workspace.workspace.id === workspaceId ? updated : workspace),
+          }
+        })
+      }, [])
+
+      const act = useCallback(async (payload) => {
+        const workspaceId = payload.workspaceId
+        setBusy(payload.name)
+        try {
+          const result = await apiJson(API, { method: 'POST', body: JSON.stringify(payload) })
+          applyWorkspaceResult(result, workspaceId)
+          if (payload.action === 'setEnabled') {
+            setDrafts((current) => dirtyRef.current[workspaceId] ? current : { ...current, [workspaceId]: result.nativeContent || '' })
+          }
+          setProbes((current) => ({ ...current, [workspaceId]: result.probe || null }))
+          setErrors((current) => ({ ...current, [workspaceId]: '' }))
+          setMessages((current) => ({ ...current, [workspaceId]: '' }))
+        } catch (failure) {
+          setErrors((current) => ({ ...current, [workspaceId]: t('requestFailed') + failure.message }))
+        } finally {
+          setBusy('')
+        }
+      }, [t, applyWorkspaceResult])
+
       async function save(workspaceId) {
-        setBusy(workspaceId)
+        const raw = drafts[workspaceId] ?? ''
+        let parsed
+        try {
+          parsed = JSON.parse(raw.trim() === '' ? '{}' : raw)
+        } catch (failure) {
+          setErrors((current) => ({ ...current, [workspaceId]: t('invalidJson') + failure.message }))
+          setMessages((current) => ({ ...current, [workspaceId]: '' }))
+          return
+        }
+        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          setErrors((current) => ({ ...current, [workspaceId]: t('invalidJson') + t('mustBeObject') }))
+          setMessages((current) => ({ ...current, [workspaceId]: '' }))
+          return
+        }
+        setSaving(workspaceId)
         setMessages((current) => ({ ...current, [workspaceId]: t('saving') }))
         try {
           const result = await apiJson(API, {
             method: 'POST',
-            body: JSON.stringify({ action: 'writeNative', workspaceId, content: drafts[workspaceId] ?? '' }),
+            body: JSON.stringify({ action: 'writeNative', workspaceId, content: raw }),
           })
-          setData((current) => {
-            if (!current) return current
-            const workspaces = current.workspaces.map((workspace) => workspace.workspace.id === workspaceId ? result : workspace)
-            return { ...current, workspaces }
-          })
+          applyWorkspaceResult(result, workspaceId)
           setDrafts((current) => ({ ...current, [workspaceId]: result.nativeContent || '' }))
           dirtyRef.current[workspaceId] = false
           setDirty((current) => ({ ...current, [workspaceId]: false }))
           setErrors((current) => ({ ...current, [workspaceId]: '' }))
           setMessages((current) => ({ ...current, [workspaceId]: t('saved') }))
+          setProbes((current) => ({ ...current, [workspaceId]: null }))
         } catch (failure) {
           setErrors((current) => ({ ...current, [workspaceId]: t('requestFailed') + failure.message }))
           setMessages((current) => ({ ...current, [workspaceId]: '' }))
         } finally {
-          setBusy('')
+          setSaving('')
         }
       }
 
       const workspaces = data?.workspaces || []
-      return h('div', { style: { ...text, display: 'flex', flexDirection: 'column', gap: '12px' } },
+      const selected = workspaces.find((workspace) => workspace.workspace.id === selectedId) || null
+      const selectedServers = selected?.servers || []
+      const selectedDiagnostics = selected?.diagnostics || []
+      const probe = probes[selectedId]
+
+      return h('div', { style: { ...text, display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
           h('div', { style: { flex: 1 } },
             h('div', { style: { fontWeight: 600 } }, t('settings.label')),
@@ -380,40 +479,97 @@ window.__ModuleLoader__.load({
         errors._global && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, errors._global),
         data === null && loading && h('div', { style: muted }, t('loading')),
         data !== null && workspaces.length === 0 && h('div', { style: muted }, t('noWorkspaces')),
-        workspaces.map((workspace) => {
-          const id = workspace.workspace.id
-          const servers = workspace.servers || []
-          return h('div', { key: id, style: { ...card, gap: '8px' } },
-            h('div', { style: { fontWeight: 600 } }, workspace.workspace.title || id),
-            h('div', { style: { ...muted, ...mono, wordBreak: 'break-all' } }, workspace.workspace.rootDir || ''),
-            (workspace.diagnostics || []).map((item, index) => h('div', { key: index, style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, `${item.severity}: ${item.code} — ${item.message}`)),
-            servers.length === 0
-              ? h('div', { style: muted }, t('noServers'))
-              : servers.map((server) => h('div', { key: server.name, style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-                h('span', { style: { ...mono, fontWeight: 600 } }, server.name),
-                h(Badge, { tone: statusTone(server.status) }, t(`status.${server.status}`)),
-                h('span', { style: muted }, `${server.source?.file || ''} · ${server.transport || '—'}`),
-                server.diagnostics.filter((item) => item.severity === 'error').map((item, index) => h('span', { key: index, style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '11px' } }, item.message)))),
-            h('div', { style: muted }, t('nativeLabel')),
-            h('textarea', {
-              value: drafts[id] ?? '',
-              spellCheck: false,
-              onChange: (event) => {
-                const value = event.target.value
-                dirtyRef.current[id] = true
-                setDirty((current) => ({ ...current, [id]: true }))
-                setDrafts((current) => ({ ...current, [id]: value }))
+        workspaces.length > 0 && h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } },
+          h('aside', { style: { flex: '0 0 240px', minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: 'calc(100vh - 140px)', overflowY: 'auto', paddingRight: '4px' } },
+            h('div', { style: { ...muted, padding: '0 2px' } }, t('workspacesTitle')),
+            workspaces.map((workspace) => {
+              const id = workspace.workspace.id
+              const servers = workspace.servers || []
+              const pending = servers.filter((server) => server.status === 'pending').length
+              const active = id === selectedId
+              return h('button', {
+                key: id,
+                type: 'button',
+                onClick: () => setSelectedId(id),
+                style: {
+                  ...button,
+                  textAlign: 'left',
+                  padding: '8px 10px',
+                  display: 'flex', flexDirection: 'column', gap: '2px',
+                  borderColor: active ? 'var(--dsw-alias-brand-primary, var(--dsw-alias-accent-primary, rgba(90,140,255,0.8)))' : 'var(--dsw-alias-border-primary, rgba(128,128,128,0.25))',
+                  background: active ? 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.12))' : 'transparent',
+                },
               },
-              rows: 8,
-              style: { ...mono, width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: '8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,0.35))', background: 'var(--dsw-alias-bg-secondary, transparent)', color: 'inherit' },
-            }),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
-              h('button', { style: button, disabled: busy === id, onClick: () => { void save(id) } }, busy === id ? t('saving') : t('save')),
-              dirty[id] && h('span', { style: muted }, t('unsaved')),
-              messages[id] && h('span', { style: muted }, messages[id]),
-              errors[id] && h('span', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, errors[id])),
-          )
-        }),
+                h('div', { style: { fontWeight: active ? 600 : 500 } }, workspace.workspace.title || id),
+                h('div', { style: { ...muted, wordBreak: 'break-all' } }, workspace.workspace.rootDir || ''),
+                h('div', { style: muted }, `${servers.length} · ${t('pendingShort')} ${pending}`))
+            })),
+          h('div', { style: { flex: '1 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' } },
+            !selected && h('div', { style: muted }, t('noSelection')),
+            selected && h('div', { style: { ...card, padding: '14px', gap: '10px' } },
+              h('div', null,
+                h('div', { style: { fontWeight: 600, fontSize: '15px' } }, selected.workspace.title || selected.workspace.id),
+                h('div', { style: { ...muted, ...mono, wordBreak: 'break-all' } }, selected.workspace.rootDir || '')),
+              selectedDiagnostics.map((item, index) => h('div', { key: `diagnostic-${index}`, style: { color: item.severity === 'error' ? 'var(--dsw-alias-error, #c0392b)' : 'var(--dsw-alias-text-secondary, inherit)', fontSize: '12px' } }, `${item.severity}: ${item.code} — ${item.message}`)),
+              h('div', { style: { fontWeight: 600 } }, t('serversTitle')),
+              selectedServers.length === 0 && h('div', { style: muted }, t('noServers')),
+              selectedServers.map((server) => h(ServerRow, {
+                key: server.name,
+                server,
+                workspaceId: selectedId,
+                mode: data.mode,
+                t,
+                busy,
+                onAction: act,
+              })),
+              probe && h('div', {
+                style: {
+                  ...card,
+                  background: 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.06))',
+                  color: probe.ok ? 'var(--dsw-alias-success, #1c8a4b)' : 'var(--dsw-alias-error, #c0392b)',
+                  fontSize: '12px',
+                },
+              }, probe.ok
+                ? `${probe.name}: ${t('probeOk')} · ${t('tools')}: ${(probe.toolNames || []).join(', ') || '—'} · ${probe.durationMs}ms`
+                : `${probe.name}: ${t('probeFail')} · ${probe.message}`),
+              errors[selectedId] && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, errors[selectedId]),
+              h('div', { style: { borderTop: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,0.25))', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' } },
+                h('div', { style: { fontWeight: 600 } }, t('editorTitle')),
+                h('div', { style: muted }, t('editorHelp')),
+                h('pre', { style: { ...mono, ...muted, margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, t('editorExample')),
+                h('div', null,
+                  h('button', {
+                    style: button,
+                    disabled: saving === selectedId,
+                    onClick: () => {
+                      dirtyRef.current[selectedId] = true
+                      setDirty((current) => ({ ...current, [selectedId]: true }))
+                      setDrafts((current) => ({ ...current, [selectedId]: EXAMPLE_CONFIG }))
+                      setMessages((current) => ({ ...current, [selectedId]: '' }))
+                      setErrors((current) => ({ ...current, [selectedId]: '' }))
+                    },
+                  }, t('fillExample'))),
+                h('textarea', {
+                  value: drafts[selectedId] ?? '',
+                  placeholder: EXAMPLE_CONFIG,
+                  spellCheck: false,
+                  onChange: (event) => {
+                    const value = event.target.value
+                    dirtyRef.current[selectedId] = true
+                    setDirty((current) => ({ ...current, [selectedId]: true }))
+                    setDrafts((current) => ({ ...current, [selectedId]: value }))
+                    setMessages((current) => ({ ...current, [selectedId]: '' }))
+                  },
+                  rows: 10,
+                  style: { ...mono, width: '100%', boxSizing: 'border-box', resize: 'vertical', padding: '8px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,0.35))', background: 'var(--dsw-alias-bg-secondary, transparent)', color: 'inherit' },
+                }),
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+                  h('button', { style: button, disabled: saving === selectedId, onClick: () => { void save(selectedId) } }, saving === selectedId ? t('saving') : t('save')),
+                  dirty[selectedId] && h('span', { style: muted }, t('unsaved')),
+                  messages[selectedId] && h('span', { style: muted }, messages[selectedId])),
+              ),
+            )),
+        ),
       )
     }
 
@@ -441,6 +597,50 @@ window.__ModuleLoader__.load({
             h(McpSettingsPage, { t }))))
     }
 
+    /** 会话顶部的 MCP 状态按钮：显示当前会话工作区的待批准/连接数，点击打开右侧栏 MCP 标签页。 */
+    function McpHeaderButton({ sessionId, t, openTab }) {
+      const [summary, setSummary] = useState(null)
+      useEffect(() => {
+        let alive = true
+        const load = async () => {
+          try {
+            const result = await apiJson(`${API}?sessionId=${encodeURIComponent(sessionId)}`)
+            if (alive) setSummary(result)
+          } catch {
+            // 状态按钮静默失败，详情在右侧栏/管理页里看
+          }
+        }
+        void load()
+        const timer = setInterval(load, 5000)
+        return () => { alive = false; clearInterval(timer) }
+      }, [sessionId])
+
+      const servers = summary?.servers || []
+      const pending = servers.filter((server) => server.status === 'pending').length
+      const errors = servers.filter((server) => server.status === 'error').length
+      const connected = servers.filter((server) => server.status === 'connected').length
+      let detail = summary === null ? '…' : t('header.empty')
+      let tone = 'var(--dsw-alias-border-primary, rgba(128,128,128,0.35))'
+      if (summary?.workspace === null) detail = t('header.noWorkspace')
+      else if (pending > 0) {
+        detail = t('header.pending').replace('{n}', String(pending))
+        tone = 'var(--dsw-alias-warning, #a86a00)'
+      } else if (errors > 0) {
+        detail = t('header.error').replace('{n}', String(errors))
+        tone = 'var(--dsw-alias-error, #c0392b)'
+      } else if (servers.length > 0) detail = t('header.connected').replace('{n}', String(connected))
+
+      return h('button', {
+        type: 'button',
+        title: t('header.title'),
+        'aria-label': `${t('tab.title')}: ${detail}`,
+        onClick: openTab,
+        style: { ...button, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', borderColor: tone },
+      },
+        h('span', { style: { fontWeight: 600 } }, t('tab.title')),
+        h('span', { style: { fontSize: '11px', opacity: 0.8 } }, detail))
+    }
+
     return {
       inject: ['slots', 'locale', 'sidebarRightTabs'],
       apply(ctx) {
@@ -464,11 +664,25 @@ window.__ModuleLoader__.load({
           locale: NS,
           inject: () => ({ t }),
         }, McpTabBody))
-        // 左侧边栏「插件」下面的独立入口，id 与 main 面板 key 相同；order 1 与现有入口同级。
+        ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+          name: 'conversation.session.header.utilities',
+          id: 'workspace-mcp',
+          order: 5,
+          label: () => t('settings.label'),
+          locale: NS,
+          inject: () => ({
+            t,
+            openTab: () => {
+              const right = ctx.get?.('sidebarRight')
+              if (right !== undefined && typeof right.openTab === 'function') right.openTab('workspaceMcp')
+            },
+          }),
+        }, McpHeaderButton))
+        // 左侧边栏「插件」下面的独立入口，id 与 main 面板 key 相同；order 0.9 排在插件市场（order 1）上面。
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: 'workspace-mcp',
-          order: 1,
+          order: 0.9,
           label: () => t('settings.label'),
           locale: NS,
         }, McpNavIcon))
