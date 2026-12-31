@@ -1,5 +1,5 @@
 {
-  "name": "dsh-workspace-mcp",
+  "name": "dsh-workspace-mcp-manager",
   "version": "0.1.0",
   "description": "Workspace-scoped MCP servers for DeepSeek Harness: declare servers per workspace, share read-only configs from other tools, and require human approval for repository definitions.",
   "license": "MIT",
