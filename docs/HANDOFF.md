@@ -1,0 +1,42 @@
+# 交接说明（切到本目录继续工作）
+
+## 现在在哪、有什么
+
+- 本地目录：`D:\01_Code\github\dsh-workspace-mcp`（git 已初始化，分支 `main`）。
+- 远端仓库：https://github.com/anwesc/dsh-workspace-mcp（公开；初始提交已推送）。
+- 仓库里只有文档：`README.md`、`docs/PLAN.md`（方案）、`docs/RESEARCH.md`（宿主事实 + 社区调研）、`docs/HANDOFF.md`（本文件）、`.gitignore`、`LICENSE`。
+- **还没有任何代码**；下一步是方案里的 M0 探针。
+
+## 怎么切过来（点选）
+
+1. 打开 DeepSeek Harness 主界面。
+2. 左侧工作区栏点 **添加工作区**（或工作区下拉里的新增入口），选择文件夹 `D:\01_Code\github\dsh-workspace-mcp`。
+3. 在该工作区下 **新建会话**，先把 `docs/PLAN.md` 和 `docs/RESEARCH.md` 丢给新会话读，再让它从 M0 开始。
+
+命令行可选：`dsh web` 启动后，在浏览器里重复上面的第 2、3 步即可；工作区也可以直接指向该目录。
+
+## 新会话开场可以直接用的提示词
+
+> 读 README.md、docs/PLAN.md、docs/RESEARCH.md。这是 dsh-workspace-mcp 项目，目标是工作区级 MCP 管理插件。现在从 PLAN 里的 M0 探针开始：先写最小插件验证（1）工作区作用域里再建 McpClientHost 会不会被全局同名服务顶掉（2）工具可见性是否只对目标工作区会话/子代理（3）createScope + bindScopeParent 在 Web preset 会话上的行为与回退（4）agent/created 时 workspaceRegistry.resolveBySession 是否可用。把验证结果和结论写回 docs/，再决定 M1 怎么走。
+
+## 已定的设计（细节见 PLAN）
+
+- 工作区声明默认读 `<工作区>/.dsh/mcp.json`（可写）；只读兼容 Claude Code `.mcp.json`、Cursor `.cursor/mcp.json`、VS Code `.vscode/mcp.json`、Codex `.codex/config.toml`，DSH 优先级最高。
+- 只支持 stdio + streamable-http；sse/ws 及未映射字段明确报出，不静默丢。
+- 仓库配置默认「待批准」，批准绑 SHA-256 指纹；模型工具只读（v1 仅 `workspace_mcp_status`）。
+- 挂载：`createScope` + `bindScopeParent` 按工作区共享，Web 会话退化时每会话一份；首轮懒挂载、空闲释放、热重挂。
+- 界面：右侧栏 Tab「MCP」+ 设置页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-workspace-mcp/`。
+- 工程：bundle 插件（`cordis.patch.yml` 一行 Host + `./client`），依赖宿主自带包，不打包宿主副本。
+
+## 环境与约束
+
+- 目标宿主：DSH **0.4.0-rc.2**，Desktop profile `desktop`；安装目录在 `D:\Software\DeepSeek Harness\resources\app.asar\dsh\`（ASAR 内，原生 grep/ls 读不到，用运行时 Electron + `ELECTRON_RUN_AS_NODE=1` 或 DSH 的文件读取）。
+- 本机已装 `dsh-skill-mcp-panel@2.4.4`（全局面板），不要再装同一批 server 的重复插件；不要把 `dsh-project-mcp` / `dsh-mcp-more-panel` 与本插件同时启用来跑同一批文件。
+- 本机 GitHub CLI 已登录账号 `anwesc`；仓库默认分支 `main`。
+- 提交习惯：改动先提交到本地仓库；推送由用户决定（本次初始提交已按要求推送）。
+- 临时文件与脚本只放工作区根 `.scratch/`（已在 .gitignore）。
+
+## 待确认（开工前可再定）
+
+- `.agents/mcp.json` 是否也需要直接读取（本方案 v1 未纳入）。
+- `trust.mode` 除默认 `prompt` 外是否要提供 `auto` 配置项。
