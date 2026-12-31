@@ -108,7 +108,8 @@ dsh-workspace-mcp/
 - **M2 运行时（已完成，2026-12-31）**：`src/runtime.js` + `index.js` 接入宿主；每 (agent, server) 一个 fiber（隔离 host.validate + host.mount）；父链解析子代理、新建会话短重试；`agent/disposed` 释放、热重挂、全局同名跳过（`mcpManager`）；`ctx.workspaceMcp.snapshot()` 供 M3 面板使用。21 项单测全过；Desktop live 验证：本会话/新会话/子代理可见且子代理实际调用成功、其他工作区不可见、改名/删除 `.dsh/mcp.json` 热重挂生效。细节见 [M2.md](M2.md)。**尚未有信任门禁，不能常驻真实工作区。**
 - **M3 信任门禁 + 界面/API（已完成，2026-12-31）**：`src/trust.js`（SHA-256 指纹、按工作区/服务器的批准记录、默认 prompt、可配 auto）、`src/server.js`（同源 `/workspace-mcp/api`：状态、approve/revoke、setEnabled、writeNative）、`client.js`（右侧栏 MCP Tab：状态/批准/撤销/开关/诊断；设置页：列出全部工作区并编辑 `.dsh/mcp.json`）、运行时按批准过滤并 `refresh`。27 项单测全过；live 验证 prompt 不挂载 → 批准指纹后挂载 → 撤销后消失，客户端 slot `dsh-workspace-mcp/tab` 与 `settings.section: workspace-mcp` 已注册 active。细节/偏离见 [M3.md](M3.md)。
 - **M4 工具/诊断/文档/打包（已完成，2026-12-31）**：只读 agent 工具 `workspace_mcp_status`、API/界面"测试连接"（仅已批准条目）与"重试"（`runtime.restart`）、OAuth 配置透传说明、`docs/INSTALL.md` 点选安装/使用文档、`package.json` 0.1.0 与 `npm pack --dry-run` 校验（27 文件）。28 项单测全过；live 验证子代理调用 `workspace_mcp_status` 得到 `m4probe [connected] approved=true` 并实际调用 `mcp__m4probe__ping` 成功。详见 [M4.md](M4.md)。
-- **遗留（非阻塞）**：真实浏览器点击/视觉验收尚未做；交互式 OAuth 授权 UI 未做；未发布 npm。`probe`/`restart` 已通过临时宿主检查插件 live 验证。详见 [M4.md](M4.md)。
+- **真实浏览器 UI 验收（2026-12-31，CUA）**：右侧栏 MCP Tab 打开、批准、测试连接、详情、撤销批准全部点验通过；设置页 MCP 管理列出全部工作区、可编辑 `.dsh/mcp.json` 并显示未保存标记。
+- **遗留（非阻塞）**：设置页"保存"、侧栏"重试""停用/启用"按钮未点验（后端/单测已覆盖）；交互式 OAuth 授权 UI 未做；未发布 npm。详见 [M4.md](M4.md)。
 
 ## 8. 风险
 

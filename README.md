@@ -4,7 +4,7 @@
 
 > 发布包名：**`dsh-workspace-mcp-manager`**（npm 上的 `dsh-workspace-mcp` 已被另一个项目占用；仓库目录仍叫 `dsh-workspace-mcp`）。
 
-> 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：信任门禁、右侧栏 MCP Tab、设置页、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`。真实浏览器点击/视觉验收与交互式 OAuth 授权 UI 仍留作后续（见 [docs/M4.md](docs/M4.md)）。
+> 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：信任门禁、右侧栏 MCP Tab、设置页、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`；真实浏览器 UI 已验收主流程（批准、测试连接、详情、撤销批准、设置页展示）。交互式 OAuth 授权 UI 与部分按钮（保存/重试/启停）未点验（见 [docs/M4.md](docs/M4.md)）。
 
 ## 文档
 
