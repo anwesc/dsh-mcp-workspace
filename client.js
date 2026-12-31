@@ -608,19 +608,22 @@ window.__ModuleLoader__.load({
       let dot = 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.6))'
       if (summary?.workspace === null) detail = t('header.noWorkspace')
       else if (servers.length > 0) {
-        const parts = [`${t('header.running')} ${running}`, `${t('header.abnormal')} ${errors}`, `${t('header.stopped')} ${stopped}`]
+        const parts = []
+        if (running > 0) parts.push(`${t('header.running')} ${running}`)
+        if (errors > 0) parts.push(`${t('header.abnormal')} ${errors}`)
+        if (stopped > 0) parts.push(`${t('header.stopped')} ${stopped}`)
         if (pending > 0) parts.push(`${t('status.pending')} ${pending}`)
         if (idle > 0) parts.push(`${t('status.idle')} ${idle}`)
-        detail = parts.join(' · ')
+        detail = parts.length > 0 ? parts.join(' · ') : t('header.empty')
         dot = errors > 0 ? 'var(--dsw-alias-error, #c0392b)' : running > 0 ? 'var(--dsw-alias-success, #1c8a4b)' : 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.6))'
       }
-      const counters = servers.length > 0 ? [
+      const counters = servers.length > 0 ? ([
         { key: 'running', color: 'var(--dsw-alias-success, #1c8a4b)', value: running },
         { key: 'error', color: 'var(--dsw-alias-error, #c0392b)', value: errors },
         { key: 'stopped', color: 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.75))', value: stopped },
         ...(pending > 0 ? [{ key: 'pending', color: 'var(--dsw-alias-warning, #a86a00)', value: pending }] : []),
         ...(idle > 0 ? [{ key: 'idle', color: 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.5))', value: idle }] : []),
-      ] : []
+      ]).filter((item) => item.value > 0) : []
 
       return h('span', { ref: rootRef, style: { position: 'relative', display: 'inline-flex' } },
         h('button', {
