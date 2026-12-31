@@ -19,15 +19,12 @@ export function apply(ctx, config = {}) {
   })
   ctx.provide('workspaceMcp', runtime)
 
-  // One isolated host for validate/probe/authorization; mounting itself happens per agent in runtime.js.
-  const probeHost = new McpClientHost(ctx.isolate('mcpClientHost'))
   const api = createWorkspaceMcpApi({
     ctx,
     runtime,
     trustStore,
     trustMode,
     inputs,
-    host: probeHost,
   })
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: API_PATH, handler: api }), 'workspace-mcp: api')
   ctx.effect(() => registerWorkspaceMcpStatusTool(ctx, { runtime, trustStore, trustMode, inputs }), 'workspace-mcp: status tool')

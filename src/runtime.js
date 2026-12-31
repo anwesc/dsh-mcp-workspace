@@ -100,6 +100,7 @@ export class WorkspaceMcpRuntime {
       // tool snapshot of its next turn (capture happens before agent/pre-step),
       // so idle release stays opt-in until a pre-capture trigger is verified.
       idleTimeoutMs: options.idleTimeoutMs ?? 0,
+      probeTimeoutMs: options.probeTimeoutMs ?? 15_000,
       McpClientHost: options.McpClientHost,
       isApproved: options.isApproved,
       loadConfig: options.loadConfig,
@@ -112,6 +113,7 @@ export class WorkspaceMcpRuntime {
     this.idleTimer = undefined
     this.started = false
     this.disposed = false
+    this.probeHost = undefined
     // One MCP server mounted inside one agent's scope. The plugin fiber owns the
     // isolated McpClientHost provision and the mcp-client instance, so disposing
     // the fiber withdraws both the tools and the process. The host class comes
@@ -532,6 +534,29 @@ export class WorkspaceMcpRuntime {
       agentState.servers.clear()
     }
     await this.reloadWorkspace(state)
+  }
+
+  /** One-shot probe of one approved, mountable server in a workspace (no registration, no process kept). */
+  async probe(workspaceId, name) {
+    const registry = this.ctx.get('workspaceRegistry')
+    const workspace = registry?.get(workspaceId)
+    if (workspace === undefined) throw Object.assign(new Error('工作区不存在'), { code: 'workspace-not-found' })
+    const rootDir = registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+    const config = await this.loadConfig(rootDir)
+    const entry = (config.servers ?? []).find((item) => item.name === name)
+    if (entry === undefined) throw Object.assign(new Error('服务器不存在'), { code: 'server-not-found' })
+    if (!isMountable(entry)) throw Object.assign(new Error('该条目当前不可挂载'), { code: 'not-mountable' })
+    if (typeof this.options.isApproved === 'function' && !this.options.isApproved(workspaceId, entry)) {
+      throw Object.assign(new Error('服务器尚未批准，不能测试连接'), { code: 'not-approved' })
+    }
+    if (this.probeHost === undefined) {
+      if (typeof this.options.McpClientHost !== 'function') {
+        throw Object.assign(new Error('McpClientHost is not available'), { code: 'probe-unavailable' })
+      }
+      this.probeHost = new this.options.McpClientHost(this.ctx.isolate('mcpClientHost'))
+    }
+    const resolved = this.probeHost.validate(toMcpClientConfig(entry), ['workspace-mcp', workspaceId, name])
+    return this.probeHost.probe(resolved, { timeoutMs: this.options.probeTimeoutMs })
   }
 
   /** Current runtime view (M3 builds its status surface on this). */

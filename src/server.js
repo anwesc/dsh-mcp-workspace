@@ -94,7 +94,7 @@ function entrySummary(entry) {
  * }} options
  */
 export function createWorkspaceMcpApi(options) {
-  const { ctx, runtime, trustStore, trustMode, inputs = {}, host } = options
+  const { ctx, runtime, trustStore, trustMode, inputs = {} } = options
   const registry = () => ctx.get('workspaceRegistry')
   const workspaceById = (workspaceId) => registry()?.get(workspaceId)
 
@@ -203,15 +203,21 @@ export function createWorkspaceMcpApi(options) {
       if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
       const name = typeof payload.name === 'string' ? payload.name : ''
       if (!name) throw new HttpError(400, 'name-required', 'name 必填')
-      if (host === undefined) throw new HttpError(500, 'probe-unavailable', '测试连接不可用')
       const entry = (await workspaceEntries(workspace)).servers.find((item) => item.name === name)
       if (entry === undefined) throw new HttpError(404, 'server-not-found', '服务器不存在')
       if (!isMountable(entry)) throw new HttpError(400, 'not-mountable', '该条目当前不可挂载')
       if (trustMode !== 'auto' && !trustStore.isApproved(workspace.id, entry)) {
         throw new HttpError(403, 'not-approved', '服务器尚未批准，不能测试连接')
       }
-      const resolved = host.validate(toMcpClientConfig(entry), ['workspace-mcp', workspace.id, name])
-      const probe = await host.probe(resolved, { timeoutMs: 15_000 })
+      let probe
+      try {
+        probe = await runtime.probe(workspace.id, name)
+      } catch (error) {
+        if (error?.code === 'not-approved') throw new HttpError(403, 'not-approved', error.message)
+        if (error?.code === 'not-mountable') throw new HttpError(400, 'not-mountable', error.message)
+        if (error?.code === 'probe-unavailable') throw new HttpError(500, 'probe-unavailable', error.message)
+        throw error
+      }
       return { ...(await describeWorkspace(workspace)), probe: { name, ...probe } }
     }
     if (action === 'retry') {
