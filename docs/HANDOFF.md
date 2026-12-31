@@ -4,8 +4,9 @@
 
 - 本地目录：`D:\01_Code\github\dsh-workspace-mcp`（git 已初始化，分支 `main`）。
 - 远端仓库：https://github.com/anwesc/dsh-workspace-mcp（公开；初始提交已推送）。
-- 仓库里只有文档：`README.md`、`docs/PLAN.md`（方案）、`docs/RESEARCH.md`（宿主事实 + 社区调研）、`docs/HANDOFF.md`（本文件）、`.gitignore`、`LICENSE`。
-- **还没有任何代码**；下一步是方案里的 M0 探针。
+- 仓库里只有文档：`README.md`、`docs/PLAN.md`（方案 v1.1）、`docs/RESEARCH.md`（宿主事实 + 社区调研）、`docs/M0-PROBE.md`（M0 探针结论）、`docs/HANDOFF.md`（本文件）、`.gitignore`、`LICENSE`。
+- **M0 已完成**：判定采用纯 per-agent 挂载（Web preset 会话不能 bindScopeParent 到工作区）；隔离 `McpClientHost` 只做 validate/probe；子代理经 `parentSession` 回溯工作区并单独挂载。细节与证据见 `docs/M0-PROBE.md`。
+- **还没有产品代码**；下一步是方案里的 **M1**：adapter + 配置解析（纯函数，离线单测，不接宿主）。
 
 ## 怎么切过来（点选）
 
@@ -24,7 +25,7 @@
 - 工作区声明默认读 `<工作区>/.dsh/mcp.json`（可写）；只读兼容 Claude Code `.mcp.json`、Cursor `.cursor/mcp.json`、VS Code `.vscode/mcp.json`、Codex `.codex/config.toml`，DSH 优先级最高。
 - 只支持 stdio + streamable-http；sse/ws 及未映射字段明确报出，不静默丢。
 - 仓库配置默认「待批准」，批准绑 SHA-256 指纹；模型工具只读（v1 仅 `workspace_mcp_status`）。
-- 挂载：`createScope` + `bindScopeParent` 按工作区共享，Web 会话退化时每会话一份；首轮懒挂载、空闲释放、热重挂。
+- 挂载：纯 per-agent（每个会话及每个子代理各一份 MCP 实例，挂 `agent.ctx`）；`agent/created` 解析工作区并挂载，新建顶层会话短暂重试，空闲释放、热重挂。不依赖 `createScope`/`bindScopeParent` 绑定 agent key。
 - 界面：右侧栏 Tab「MCP」+ 设置页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-workspace-mcp/`。
 - 工程：bundle 插件（`cordis.patch.yml` 一行 Host + `./client`），依赖宿主自带包，不打包宿主副本。
 
@@ -35,6 +36,7 @@
 - 本机 GitHub CLI 已登录账号 `anwesc`；仓库默认分支 `main`。
 - 提交习惯：改动先提交到本地仓库；推送由用户决定（本次初始提交已按要求推送）。
 - 临时文件与脚本只放工作区根 `.scratch/`（已在 .gitignore）。
+- 探针插件与日志留在本地 `.scratch/probe/`（未入库）；已从 Desktop profile 卸载，相关测试会话已从工作区移除（少量空白 live agent 残留在宿主内存里，重启即清）。
 
 ## 待确认（开工前可再定）
 

@@ -39,3 +39,16 @@
 
 - 需求（工作区级 + 多格式兼容 + 信任门禁）在社区已有接近实现：`dsh-mcp-more-panel` 覆盖了"多格式 + 指纹批准"，`dsh-project-mcp` 覆盖了"项目级共享 + 懒挂载 + 面板"。
 - 决定自研：要同时拥有可控的 adapter、信任模型、界面与对 0.4.0-rc.2 的适配；思路可借鉴，代码不复制。
+
+## 四、M0 探针实测（2026-12-31，详见 [M0-PROBE.md](M0-PROBE.md)）
+
+在运行中的 Desktop profile（0.4.0-rc.2，Electron 44.11.5 / Node 24.22.3）用最小插件 + 自写 stdio MCP 服务实测，补全/修正了上面的宿主事实：
+
+- **Cordis 服务不随 scope 隔离**：`new McpClientHost(scope.ctx)` 直接抛 `service "mcpClientHost" has been registered at <McpServerManager>`；`scope.ctx.isolate('mcpClientHost')` 后可建隔离 host（作用域 tag 保留，全局不变，`validate()` 可用）。`dsh-mcp-client` 的 `host.mount()` 本质是 `ownerContext.plugin(McpClient, config)`，可以直接在任意 scope ctx 上调用。
+- **工具按 scope 层路由**：per-agent（`agent.ctx.plugin(McpClient, config)`）挂载只对该 agent 可见；工作区作用域（用 workspace 对象当 key 建 scope）挂的层对 Web preset 会话不可见；只有 agent 的 scope 链里包含该工作区 key 才可见。子代理不继承父 agent 层工具（子代理绑到父的 preset generation，`samePresetAsParent: true`）。
+- **preset 绑定时机**：Agent scope key 就是 Agent 对象（`dsh-agent-loop/src/agent.ts` `createScope(loopCtx, this)`）；`agentPresets.mount()` 在 setup 阶段就 `bindScopeParent(agentKey, generation.key)`，之后对 agent key 再 `bindScopeParent(agent, workspaceKey)` 必抛 `already bound`（`dsh-scope` 只能绑一次）。所以 Web preset 会话不可能挂到工作区共享层。
+- **`resolveBySession` 时序**：新建顶层会话在 `agent/created` 时返回 `undefined`（sessionController 先创建 Agent，再 `workspace.attachSession`）；实测约 20ms 后（attach 完成）可解析。已有/已挂载会话可用。子代理会话不计入任何工作区（`undefined`），要沿 `session.header.parentSession` 回溯父会话；`dsh-session-environment` 也这么做。`agent/pre-step` 时顶层已可解析。
+- **工具快照早于 `agent/pre-step`**：`dsh-agent-loop/src/agent.ts` 先 `ToolStep.capture(ctx.tools, agent)`，再跑 `agent/pre-step` waterfall；在 pre-step 里挂载的工具当步不可见。子代理应在 `agent/created` 监听里 await 挂载完成（创建会 await 监听器）。
+- **serverName 占用按 scope 计**（`dsh-mcp-client/src/index.ts` 的 `activeServerNames` 以 `scopeOf(ctx)` 为 key）：同一 serverName 可同时存在于不同 agent 作用域；全局 root 作用域与 agent 作用域同名并存时，同名工具按"最近层优先"，agent 层会盖住全局层。
+- **工程注意**：本地 link 插件导入 `@deepseek-ai/dsh-scope` / `@deepseek-ai/dsh-mcp-client` 时，必须在 `package.json` 的 `peerDependencies` 里声明，才会被 profile-resolution 解析到 DSH 安装里的同一模块实例（否则 `ERR_MODULE_NOT_FOUND`；自带副本会因模块级 WeakMap/Symbol 不共享而破坏 scope）。
+- **会话清理**：`sessionController.create` 不暴露 AgentHandle；对活跃写入中的会话直接 `workspaceRegistry.deleteSession` 报 `SessionAlreadyOwnedError`。自己 `ctx.agents.create` 保留 handle，清理时先 `handle.dispose()` 再删；子代理会话不属工作区，不能直接按工作区删。

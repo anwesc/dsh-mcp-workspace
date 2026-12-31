@@ -1,6 +1,6 @@
 # 方案：dsh-workspace-mcp（工作区级 MCP 管理插件）
 
-状态：规划定稿 v1（2026-12-31）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
+状态：规划 v1.1（2026-12-31，M0 已完成，结论见 [M0-PROBE.md](M0-PROBE.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
 
 ## 1. 目标与不做的
 
@@ -12,13 +12,15 @@
 
 **不做（v1）**：SSE / WebSocket 传输；写回别家工具的配置文件；跨机器远程工作区；跨 agent 的 MCP 进程池（宿主无此 API）；MCP prompt 模板（宿主不支持）。
 
-## 2. 挂载模型
+## 2. 挂载模型（M0 结论后定稿）
 
-- 用 `@deepseek-ai/dsh-scope` 的 `createScope(ctx, workspaceKey)` 建工作区作用域，MCP 实例挂里面；`bindScopeParent(agent, key)` 把会话挂到它下面 → **一个工作区一份实例**，多个会话与子代理共享。无人使用时释放。
-- 已知边界（来自 dsh-project-mcp 的公开说明）：Web 端每个会话的 scope 已被 agent preset 占为父级，不能再挂到工作区层 → 自动退化为该会话在自己的作用域挂一份。能共享就共享，不能就每会话一份。
-- 工作区身份取 `workspaceRegistry.resolveBySession(sessionId)`，目录取 `workspaceRegistry.environments.mainDirectory(project.defaultEnvironmentId)`；worktree / 切换 cwd 的会话继承主工作区配置（不按 cwd 重新找项目）。
-- 惰性挂载：`agent/created` 只登记；会话首个 turn 时挂载（`agent/pre-step` 等待 `activationWaitMs` 的挂载就绪，超时不阻步进）；`agent/disposed` 或空闲超时释放；文件变化用 `fs.watch`（不可递归时退化为目录 watch + 轮询）+ 防抖重挂。
-- 与全局 `@deepseek-ai/dsh-mcp-manager` 同名冲突：默认全局优先，面板标注"被全局覆盖"（配置项可改）。
+- **挂载粒度**：每个 agent（会话一份，每个子代理也各一份）在 `agent.ctx` 上直接挂 MCP 实例：`agent.ctx.plugin(McpClient, config)`（等价于 `McpClientHost.mount`）。插件卸载/agent 释放时 dispose 对应 fiber。
+- **为什么不用工作区共享**：M0 实测 Web preset 会话的 agent key 在 setup 阶段已被 `agentPresets` 绑定到 preset generation，再 `bindScopeParent(agent, workspaceKey)` 抛 `scope key is already bound to a parent`；工作区作用域里的工具层对 preset 会话不可见。详见 [M0-PROBE.md](M0-PROBE.md)。不再尝试共享，也不占用 agent key 的一次性父绑定。
+- **子代理**：子代理不继承父 agent 作用域里的工具（它绑到父的 preset generation），所以子代理也要单独挂一份；其工作区归属沿 `session.header.parentSession` 回溯（子代理会话本身不被 `resolveBySession` 识别）。
+- **Host 服务**：插件自己建一个隔离的 `McpClientHost`：`new McpClientHost(ctx.isolate('mcpClientHost'))`，只用于 `validate` / `probe` / `authorization`；未隔离的 ctx 里直接 `new McpClientHost(scope.ctx)` 会与全局 `mcpClientHost`（`McpServerManager`）冲突抛错。
+- **工作区身份**：`workspaceRegistry.resolveBySession(sessionId)`；子代理走父会话链；目录取 `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)`；worktree / 切换 cwd 的会话继承主工作区配置（不按 cwd 重新找项目）。
+- **生命周期**：`agent/created` 解析工作区并挂载；子代理在监听器内 await 挂载完成（创建会 await 监听器）；新建顶层会话在 `agent/created` 时尚未 attach 到工作区，监听器返回后做短暂重试（实测约 20ms 后可解析）再挂载。`agent/pre-step` 只做身份校验/兜底，**不能依赖当步可见**（工具快照在 pre-step 之前已捕获）。`agent/disposed` 或空闲超时释放；文件变化用 `fs.watch`（不可递归时退化为目录 watch + 轮询）+ 防抖重挂。
+- **与全局同名**：per-agent 作用域与全局 root 作用域可同名共存（`activeServerNames` 按 scope 隔离）；工具同名时 agent 层会盖住全局层。默认策略仍是"全局优先"：挂载前查全局 `mcp-manager` 当前服务器，有同名就跳过并在面板标"被全局覆盖"（配置项可改）。
 
 ## 3. 配置来源与格式映射
 
@@ -34,7 +36,7 @@
 
 （`.agents/mcp.json` 暂不纳入，后续可按需加。）
 
-每个格式一个 adapter（`src/adapters/<format>.ts`），输出统一内部模型：
+每个格式一个 adapter（`src/adapters/<format>.js`），输出统一内部模型：
 `{ name, transport: 'stdio'|'streamable-http', command?, args?, env?, cwd?, url?, headers?, enabled, timeout?, oauth?, source: {file, key}, diagnostics[] }`。
 
 口径：
@@ -69,37 +71,50 @@
 
 ```
 dsh-workspace-mcp/
-  package.json            # name, version, engines.dsh, dsh.client, dsh.bundle.patch, exports ./client
+  package.json            # name, version, engines.dsh, dsh.client, dsh.bundle.patch, exports ./client, peerDependencies（宿主包）
   cordis.patch.yml        # 插一行 Host 插件
-  index.js / src/index.ts # Host：服务、生命周期、scope、RPC
-  src/adapters/*.ts       # claude / cursor / vscode / codex / dsh-native
-  src/trust.ts            # 指纹与批准存储
-  src/runtime.ts          # 挂载/释放/热重挂；McpClientHost 封装
-  src/client.ts           # 右侧栏 Tab + 设置页（编译为 ./client）
+  index.js                # Host 入口（ESM JS，无构建步骤）
+  src/index.js            # Host：服务、生命周期、scope、RPC
+  src/model.js            # 统一内部模型与诊断
+  src/adapters/*.js       # claude / cursor / vscode / codex / dsh-native
+  src/merge.js            # 五来源合并与优先级
+  src/variables.js        # ${VAR} / ${input:NAME} / ${credential:REF} 解析
+  src/trust.js            # 指纹与批准存储（M3）
+  src/runtime.js          # 挂载/释放/热重挂；per-agent McpClient 插件封装
+  src/client.js           # 右侧栏 Tab + 设置页（作为 ./client 导出）
   tests/                  # 纯函数单测 + fixture 配置
   docs/                   # 本目录
 ```
 
-- 依赖宿主已提供的 `@deepseek-ai/dsh-mcp-client`（`McpClientHost`）、`@deepseek-ai/dsh-scope`（`createScope`/`bindScopeParent`）、`@deepseek-ai/dsh-workspace`、`@deepseek-ai/dsh-tools` 等；**不打包宿主副本**。
+- 依赖宿主已提供的 `@deepseek-ai/dsh-mcp-client`（`McpClientHost`/`McpClient` 插件）、`@deepseek-ai/dsh-scope`、`@deepseek-ai/dsh-workspace`、`@deepseek-ai/dsh-tools` 等；**不打包宿主副本**，并在 `peerDependencies` 里声明用到的 `@deepseek-ai/dsh-*` 包，让 profile 解析层把它们落到 DSH 安装里的同一模块实例（见 M0-PROBE 额外发现 4）。
+- 仅有的第三方运行依赖预期是 TOML 解析（`smol-toml`）；测试用 Node 内置 `node --test`，不引测试框架。
 - 临时文件放工作区根 `.scratch/`，不入库。
 
 ## 7. 里程碑
 
-- **M0 探针（半天，先做）**：在测试工作区写一个最小插件，验证：
-  1. 工作区作用域里的 `new McpClientHost(scope.ctx)` 会不会被全局已存在的 `mcpClientHost` 服务顶掉；顶掉就改用隔离上下文或直接 `scope.ctx.plugin(McpClient, config)`。
-  2. 工具可见性：只出现在目标工作区的会话与子代理里，别的会话看不到。
-  3. `createScope` + `bindScopeParent` 在 Web 会话（preset 父级）上的行为：是否退化为每会话一份，退化是否正常。
-  4. `agent/created`/`agent/pre-step` 时 `workspaceRegistry.resolveBySession` 是否可用。
-  结论：若 1 或 3 不可行 → 退化为纯 per-agent 挂载，其余设计不变。
-- **M1**：adapter + 配置解析（纯函数，离线单测：五种格式的 fixture、坏条目、未映射字段、变量解析）。
-- **M2**：运行时（懒挂载/共享/释放/热重挂）+ 与全局同名策略。
+- **M0 探针（已完成，2026-12-31）**：结论见 [M0-PROBE.md](M0-PROBE.md)：
+  1. 作用域里直接 `new McpClientHost(scope.ctx)` 不是被顶掉，而是抛同名服务冲突；`scope.ctx.isolate('mcpClientHost')` 后可用（全局不变）。
+  2. 工具可见性按 agent 作用域隔离正确（目标工作区可见、其他工作区不可见、跨 key 查询为 undefined）；工作区作用域层对 preset 会话不可见；子代理不继承父 agent 工具，需单独挂载。
+  3. Web preset 会话的 agent key 已被 preset 绑定，`bindScopeParent(agent, workspaceKey)` 抛 `already bound`；回退 per-agent 挂载正常。
+  4. `agent/created`：新建顶层会话 `resolveBySession` 暂不可用（attach 之后约 20ms 才可解析）；已有会话可用；子代理恒为 undefined，需经 `parentSession` 回溯。`agent/pre-step` 时顶层可用，但工具快照已在 pre-step 前捕获。
+  判定：采用**纯 per-agent 挂载**；1 用隔离 host 解决；其余设计不变。
+- **M1（下一步）**：adapter + 配置解析，纯函数，离线单测（不接宿主、不挂 MCP）：
+  - 工程骨架：`package.json`（`dsh.bundle.patch`、`exports`、`engines.dsh`、`peerDependencies`）、`src/model.js`、`src/adapters/{claude,cursor,vscode,codex,dsh-native}.js`、`src/merge.js`、`src/variables.js`、`tests/fixtures/`；ESM JS + JSDoc，无构建步骤，`node --test` 跑测试。
+  - 五个来源：Claude `.mcp.json`、Cursor `.cursor/mcp.json`、VS Code `.vscode/mcp.json`（含 `inputs`/`${input:NAME}`）、Codex `.codex/config.toml`（`smol-toml`）、本插件 `.dsh/mcp.json`；低→高优先级合并，同名覆盖；只做只读解析，M1 不写文件。
+  - 统一模型：`{ name, transport: 'stdio'|'streamable-http', command, args, env, cwd, url, headers, enabled, timeout?, oauth?, source, diagnostics[] }`；`type: 'stdio'|'http'` 归一化；省略 transport 按有无 `url` 推断；sse/ws → 标"不支持传输"；名称不合 `[A-Za-z0-9_-]{1,32}` → error 条目；坏条目隔离。
+  - 未映射字段（工具 allow/deny、autoApprove、`envFile` 等）按条目列出，不静默丢。
+  - 变量解析（纯函数，可注入环境/文件内容）：`${VAR}` 顺序 项目 `.dsh/.env` → 项目 `.env` → 进程环境 → `$DSH_HOME/.credentials.yaml`；`${input:NAME}` 取配置 inputs；`${credential:REF}` 原样透传；缺失变量 → 该条 error，不挂载；掩码留给 M3。
+  - 验收：五种格式 fixture（含坏条目、未映射字段、sse/ws、缺变量、非法名称、同名优先级覆盖）全部离线通过；不依赖宿主运行时；函数尽量同步纯函数。
+- **M2（M1 之后）**：运行时（按 agent 懒挂载/释放/热重挂）+ 全局同名策略；按 M0 结论实现 per-agent 挂载与子代理/新建会话解析。
 - **M3**：信任存储与指纹 + 右侧栏 Tab + 设置页 + 远程 API。
 - **M4**：OAuth 透传、诊断、文档、安装说明（`dsh plugin add` / 本地 link 安装）、发布打包。
 
 ## 8. 风险
 
-- `createScope`/`bindScopeParent` 是较底层的宿主能力，rc 版本间可能变动 → M0 先验，且封装在一处。
-- Web 会话共享可能退化为每会话一份 → 进程数随会话增长（`npx`/`uvx` 类 stdio 服务器更明显）；用"空闲释放 + 懒挂载 + 可关单条"缓解。
+- 已不再依赖 `createScope`/`bindScopeParent` 挂载；隔离 `McpClientHost` 是 rc 宿主行为，封装在 `src/runtime.js` 一处。
+- per-agent 挂载 → 进程数随会话和子代理增长（`npx`/`uvx` 类 stdio 服务器更明显）；用"空闲释放 + 懒挂载 + 可关单条"缓解；子代理各自一份实例，回收跟随子代理释放。
+- 新建顶层会话的首步竞态：工作区在创建后约 20ms 才 attach，MCP 挂载约 80ms 完成；用户抢在首步前挂载完则无工具。M2 需做短重试与（必要时）在提示注入前/`session/event` 侧提前触发挂载的验证；`agent/pre-step` 不能保证当步可见。
+- 宿主包必须通过 `peerDependencies` 由 profile 解析层落到 DSH 安装里的同一模块实例，不能自带副本（dsh-scope 的 scope tag/父链是模块私有状态）。
 - 变量解析会读取项目 `.env`，密钥会进内存但不落盘、不进日志；面板掩码显示。
 - 宿主 mcp-client 只支持 stdio/streamable-http，兼容其他工具时 sse 等条目只能报"不支持"。
 
