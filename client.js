@@ -71,6 +71,9 @@ window.__ModuleLoader__.load({
       'header.error': '{n} 个异常',
       'header.empty': '无服务器',
       'header.noWorkspace': '未归属工作区',
+      'header.running': '运行',
+      'header.abnormal': '异常',
+      'header.stopped': '停止',
       'header.panelTitle': 'MCP 管理',
       'header.openManager': '全部工作区',
       'header.close': '关闭',
@@ -137,6 +140,9 @@ window.__ModuleLoader__.load({
       'header.error': '{n} errors',
       'header.empty': 'No servers',
       'header.noWorkspace': 'No workspace',
+      'header.running': 'Running',
+      'header.abnormal': 'Errors',
+      'header.stopped': 'Stopped',
       'header.panelTitle': 'MCP',
       'header.openManager': 'All workspaces',
       'header.close': 'Close',
@@ -594,20 +600,27 @@ window.__ModuleLoader__.load({
       const pending = servers.filter((server) => server.status === 'pending').length
       const errors = servers.filter((server) => server.status === 'error').length
       const connected = servers.filter((server) => server.status === 'connected').length
+      const starting = servers.filter((server) => server.status === 'starting').length
+      const running = connected + starting
+      const stopped = servers.filter((server) => server.status === 'disabled').length
+      const idle = servers.filter((server) => server.status === 'idle').length
       let detail = summary === null ? '…' : t('header.empty')
       let dot = 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.6))'
       if (summary?.workspace === null) detail = t('header.noWorkspace')
-      else if (pending > 0) {
-        detail = t('header.pending').replace('{n}', String(pending))
-        dot = 'var(--dsw-alias-warning, #a86a00)'
-      } else if (errors > 0) {
-        detail = t('header.error').replace('{n}', String(errors))
-        dot = 'var(--dsw-alias-error, #c0392b)'
-      } else if (servers.length > 0) {
-        detail = t('header.connected').replace('{n}', String(connected))
-        dot = 'var(--dsw-alias-success, #1c8a4b)'
+      else if (servers.length > 0) {
+        const parts = [`${t('header.running')} ${running}`, `${t('header.abnormal')} ${errors}`, `${t('header.stopped')} ${stopped}`]
+        if (pending > 0) parts.push(`${t('status.pending')} ${pending}`)
+        if (idle > 0) parts.push(`${t('status.idle')} ${idle}`)
+        detail = parts.join(' · ')
+        dot = errors > 0 ? 'var(--dsw-alias-error, #c0392b)' : running > 0 ? 'var(--dsw-alias-success, #1c8a4b)' : 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.6))'
       }
-      const count = pending > 0 ? pending : errors
+      const counters = servers.length > 0 ? [
+        { key: 'running', color: 'var(--dsw-alias-success, #1c8a4b)', value: running },
+        { key: 'error', color: 'var(--dsw-alias-error, #c0392b)', value: errors },
+        { key: 'stopped', color: 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.75))', value: stopped },
+        ...(pending > 0 ? [{ key: 'pending', color: 'var(--dsw-alias-warning, #a86a00)', value: pending }] : []),
+        ...(idle > 0 ? [{ key: 'idle', color: 'var(--dsw-alias-text-tertiary, rgba(128,128,128,0.5))', value: idle }] : []),
+      ] : []
 
       return h('span', { ref: rootRef, style: { position: 'relative', display: 'inline-flex' } },
         h('button', {
@@ -622,11 +635,21 @@ window.__ModuleLoader__.load({
             place()
             setOpen(true)
           },
-          style: { ...button, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' },
+          style: {
+            ...button,
+            padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap',
+            borderColor: errors > 0 ? 'var(--dsw-alias-error, #c0392b)' : pending > 0 ? 'var(--dsw-alias-warning, #a86a00)' : 'var(--dsw-alias-border-primary, rgba(128,128,128,0.35))',
+          },
         },
           h('span', { style: { fontWeight: 600 } }, t('tab.title')),
-          h('span', { style: { width: '6px', height: '6px', borderRadius: '50%', background: dot, display: 'inline-block', flex: 'none' } }),
-          count > 0 && h(Badge, { tone: pending > 0 ? 'warn' : 'bad' }, count)),
+          counters.length === 0 && h('span', { style: { width: '6px', height: '6px', borderRadius: '50%', background: dot, display: 'inline-block', flex: 'none' } }),
+          counters.map((item) => h('span', {
+            key: item.key,
+            title: item.key === 'running' ? `${t('header.running')} ${item.value}` : item.key === 'error' ? `${t('header.abnormal')} ${item.value}` : item.key === 'stopped' ? `${t('header.stopped')} ${item.value}` : `${t(`status.${item.key}`)} ${item.value}`,
+            style: { display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11px' },
+          },
+            h('span', { style: { width: '6px', height: '6px', borderRadius: '50%', background: item.color, display: 'inline-block', flex: 'none' } }),
+            String(item.value)))),
         open && anchor !== null && h('div', {
           'data-workspace-mcp-popover': 'true',
           role: 'dialog',
@@ -648,6 +671,7 @@ window.__ModuleLoader__.load({
             h('button', { style: button, 'aria-label': t('header.close'), onClick: () => setOpen(false) }, '×')),
           summary?.workspace && h('div', { style: { ...muted, wordBreak: 'break-all' } }, `${summary.workspace.title || summary.workspace.id} · ${summary.workspace.rootDir || ''}`),
           summary && h('div', { style: muted }, `${t('trustMode')}: ${t(`mode.${summary.mode}`)}`),
+          summary && servers.length > 0 && h('div', { style: muted }, detail),
           error !== '' && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, error),
           probe && h('div', {
             style: {
