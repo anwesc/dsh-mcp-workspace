@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
       'settings.label': 'MCP 管理',
       'refresh': '刷新',
       'loading': '正在加载…',
-      'empty': '当前工作区没有 MCP 服务器声明。可在设置页编辑 .dsh/mcp.json，或在仓库里放兼容配置。',
+      'empty': '当前工作区没有 MCP 服务器声明。可在「MCP 管理」页编辑 .dsh/mcp.json，或在仓库里放兼容配置。',
       'noWorkspace': '未找到当前会话所属的工作区。',
       'noWorkspaces': '没有已知工作区。',
       'noServers': '没有服务器。',
@@ -66,7 +66,7 @@ window.__ModuleLoader__.load({
       'settings.label': 'MCP',
       'refresh': 'Refresh',
       'loading': 'Loading…',
-      'empty': 'No MCP servers are declared for this workspace. Edit .dsh/mcp.json in Settings or add a compatible repo config.',
+      'empty': 'No MCP servers are declared for this workspace. Edit .dsh/mcp.json on the MCP management page or add a compatible repo config.',
       'noWorkspace': 'No workspace found for the current session.',
       'noWorkspaces': 'No known workspaces.',
       'noServers': 'No servers.',
@@ -417,6 +417,30 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function McpNavIcon({ size = 16, active = false } = {}) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: active ? 1.9 : 1.6,
+        strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', focusable: 'false',
+      },
+        h('path', { d: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4' }),
+      )
+    }
+
+    /** 左侧「插件」下的独立 MCP 管理页；main 槽没有自己的滚动容器，页面自己撑满并滚动。 */
+    function McpPanelPage({ t }) {
+      return h('section', {
+        'aria-label': t('settings.label'),
+        style: {
+          display: 'flex', flexDirection: 'column', width: '100%', height: '100%',
+          minWidth: 0, minHeight: 0, overflow: 'hidden', boxSizing: 'border-box',
+        },
+      },
+        h('div', { style: { flex: '1 1 auto', minHeight: 0, overflow: 'auto' } },
+          h('div', { style: { maxWidth: '960px', margin: '0 auto', padding: '24px 24px 40px', boxSizing: 'border-box' } },
+            h(McpSettingsPage, { t }))))
+    }
+
     return {
       inject: ['slots', 'locale', 'sidebarRightTabs'],
       apply(ctx) {
@@ -440,14 +464,20 @@ window.__ModuleLoader__.load({
           locale: NS,
           inject: () => ({ t }),
         }, McpTabBody))
-        ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section',
+        // 左侧边栏「插件」下面的独立入口，id 与 main 面板 key 相同；order 1 与现有入口同级。
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
           id: 'workspace-mcp',
-          order: 90,
+          order: 1,
           label: () => t('settings.label'),
           locale: NS,
+        }, McpNavIcon))
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: 'workspace-mcp',
+          locale: NS,
           inject: () => ({ t }),
-        }, McpSettingsPage))
+        }, McpPanelPage))
       },
     }
   },

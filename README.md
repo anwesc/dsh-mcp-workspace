@@ -4,7 +4,7 @@
 
 > 发布包名、仓库名、目录名均为 **`dsh-mcp-workspace`**（npm 上的 `dsh-workspace-mcp` 已被另一个项目占用，不要装错）。
 
-> 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：信任门禁、右侧栏 MCP Tab、设置页、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`；真实浏览器 UI 已验收主流程（批准、测试连接、详情、撤销批准、设置页展示）。交互式 OAuth 授权 UI 与部分按钮（保存/重试/启停）未点验（见 [docs/M4.md](docs/M4.md)）。
+> 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：信任门禁、右侧栏 MCP Tab、左侧边栏独立「MCP 管理」页（order 1）、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`；真实浏览器 UI 已验收主流程（批准、测试连接、详情、撤销批准、管理页展示）。交互式 OAuth 授权 UI 与部分按钮（保存/重试/启停）未点验（见 [docs/M4.md](docs/M4.md)）。
 
 ## 文档
 
@@ -15,7 +15,7 @@
 - [docs/M2.md](docs/M2.md) — M2 运行时：per-agent 挂载、子代理/新会话解析、热重挂与 live 验证记录。
 - [docs/M3.md](docs/M3.md) — M3 信任门禁、右侧栏 Tab、设置页、同源 HTTP API 与 live 验证记录。
 - [docs/M4.md](docs/M4.md) — M4 只读状态工具、测试连接/重试、OAuth 透传说明、打包与遗留项。
-- [docs/INSTALL.md](docs/INSTALL.md) — 点选安装与使用说明（Plugins → Add plugin、批准、设置页）。
+- [docs/INSTALL.md](docs/INSTALL.md) — 点选安装与使用说明（Plugins → Add plugin、批准、MCP 管理页）。
 - [docs/HANDOFF.md](docs/HANDOFF.md) — 切换到此目录继续工作时的交接说明。
 
 ## 目标能力（摘要）
@@ -23,7 +23,7 @@
 - 配置来源：可写 `<工作区>/.dsh/mcp.json`；只读兼容 `.mcp.json`（Claude Code）、`.cursor/mcp.json`、`.vscode/mcp.json`、`.codex/config.toml`。
 - 挂载：M0 实测 Web preset 会话不能共享工作区实例 → 纯 per-agent 挂载（每个会话及其子代理各一份），`agent/created` 挂载、空闲释放、热重挂。
 - 信任：仓库配置默认"待批准"，批准绑定 SHA-256 指纹；模型工具只读，不能写配置或批准。
-- 界面：右侧栏「MCP」Tab（当前工作区）+ 设置页（所有工作区，编辑 `.dsh/mcp.json`）。
+- 界面：右侧栏「MCP」Tab（当前工作区）+ 左侧边栏「MCP 管理」独立页（所有工作区，编辑 `.dsh/mcp.json`）。
 
 ## 相关插件（调研见 RESEARCH）
 
