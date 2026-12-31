@@ -55,3 +55,25 @@ test('TrustStore: corrupt file starts empty', () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('TrustStore: disable overrides persist per workspace and can be cleared', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-mcp-workspace-trust-'))
+  try {
+    const store = new TrustStore({ stateDir: dir })
+    assert.equal(store.isDisabled('ws1', 'x'), false)
+    store.setDisabled('ws1', 'x', true)
+    assert.equal(store.isDisabled('ws1', 'x'), true)
+    assert.equal(store.isDisabled('ws2', 'x'), false)
+    assert.deepEqual(store.listDisabled('ws1'), { x: true })
+
+    const reloaded = new TrustStore({ stateDir: dir })
+    assert.equal(reloaded.isDisabled('ws1', 'x'), true)
+
+    reloaded.setDisabled('ws1', 'x', false)
+    assert.equal(reloaded.isDisabled('ws1', 'x'), false)
+    assert.deepEqual(reloaded.listDisabled('ws1'), {})
+    assert.equal(new TrustStore({ stateDir: dir }).isDisabled('ws1', 'x'), false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

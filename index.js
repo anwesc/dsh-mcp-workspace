@@ -9,13 +9,17 @@ export const name = 'dsh-mcp-workspace'
 export const inject = ['workspaceRegistry', 'agents', 'webServer', 'tools']
 
 export function apply(ctx, config = {}) {
-  const trustMode = config.trust?.mode === 'auto' ? 'auto' : 'prompt'
+  // 默认批准（auto）；显式配置 trust.mode: 'prompt' 才改回人工批准。
+  const trustMode = config.trust?.mode === 'prompt' ? 'prompt' : 'auto'
   const inputs = config.inputs ?? {}
   const trustStore = new TrustStore({ dshHome: config.dshHome, stateDir: config.stateDir })
+  const isDisabled = (workspaceId, entry) => trustStore.isDisabled(workspaceId, entry.name)
   const runtime = new WorkspaceMcpRuntime(ctx, {
     ...config,
     McpClientHost,
-    isApproved: (workspaceId, entry) => trustMode === 'auto' || trustStore.isApproved(workspaceId, entry),
+    isDisabled,
+    isApproved: (workspaceId, entry) => !isDisabled(workspaceId, entry)
+      && (trustMode === 'auto' || trustStore.isApproved(workspaceId, entry)),
   })
   ctx.provide('workspaceMcp', runtime)
 

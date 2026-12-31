@@ -11,25 +11,33 @@ export function fingerprintEntry(entry) {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-/** File-backed approval records under `$DSH_HOME/dsh-mcp-workspace/approvals.json`. */
+/** File-backed approval records (`approvals.json`) and per-server disable overrides (`disabled.json`) under `$DSH_HOME/dsh-mcp-workspace/`. */
 export class TrustStore {
   constructor(options = {}) {
     const dshHome = options.dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')
     this.dir = options.stateDir ?? join(dshHome, 'dsh-mcp-workspace')
     this.file = options.file ?? join(this.dir, 'approvals.json')
+    this.disabledFile = options.disabledFile ?? join(this.dir, 'disabled.json')
     this.data = { version: 1, approvals: {} }
+    this.disabled = {}
     this.load()
   }
 
   load() {
+    this.data = { version: 1, approvals: {} }
     try {
       const raw = JSON.parse(readFileSync(this.file, 'utf8'))
       if (raw !== null && typeof raw === 'object' && raw.approvals !== null && typeof raw.approvals === 'object' && !Array.isArray(raw.approvals)) {
         this.data = { version: 1, approvals: raw.approvals }
-        return
       }
     } catch { /* absent or unreadable: start empty */ }
-    this.data = { version: 1, approvals: {} }
+    this.disabled = {}
+    try {
+      const raw = JSON.parse(readFileSync(this.disabledFile, 'utf8'))
+      if (raw !== null && typeof raw === 'object' && raw.disabled !== null && typeof raw.disabled === 'object' && !Array.isArray(raw.disabled)) {
+        this.disabled = raw.disabled
+      }
+    } catch { /* absent or unreadable: start empty */ }
   }
 
   save() {
@@ -69,5 +77,34 @@ export class TrustStore {
 
   list(workspaceId) {
     return { ...(this.data.approvals[workspaceId] ?? {}) }
+  }
+
+  saveDisabled() {
+    mkdirSync(this.dir, { recursive: true })
+    const temp = `${this.disabledFile}.${process.pid}.tmp`
+    writeFileSync(temp, `${JSON.stringify({ version: 1, disabled: this.disabled }, null, 2)}\n`, 'utf8')
+    renameSync(temp, this.disabledFile)
+  }
+
+  /** Whether the user disabled this server in this workspace. */
+  isDisabled(workspaceId, name) {
+    return this.disabled[workspaceId]?.[name] === true
+  }
+
+  /** Persist a user-level enable/disable override (independent of read-only source configs). */
+  setDisabled(workspaceId, name, disabled) {
+    const workspace = this.disabled[workspaceId] ?? (this.disabled[workspaceId] = {})
+    if (disabled) {
+      workspace[name] = true
+    } else {
+      delete workspace[name]
+      if (Object.keys(workspace).length === 0) delete this.disabled[workspaceId]
+    }
+    this.saveDisabled()
+    return disabled
+  }
+
+  listDisabled(workspaceId) {
+    return { ...(this.disabled[workspaceId] ?? {}) }
   }
 }

@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
       'path': '目录',
       'trustMode': '信任模式',
       'mode.prompt': '仓库配置需人工批准',
-      'mode.auto': '自动批准（auto）',
+      'mode.auto': '默认批准（可逐个停用）',
       'status.pending': '待批准',
       'status.connected': '已连接',
       'status.idle': '已批准（未挂载）',
@@ -60,7 +60,7 @@ window.__ModuleLoader__.load({
       'serversTitle': '本工作区的 MCP 服务器',
       'pendingShort': '待批准',
       'editorTitle': '编辑 .dsh/mcp.json（本插件原生配置）',
-      'editorHelp': '格式：{ "mcpServers": { "名称": { "transport": "stdio", "command": "命令", "args": ["参数"] } } }；HTTP 服务器用 "transport": "streamable-http" 和 "url"。服务器名只能含字母、数字、_、-。保存后立即生效；仓库配置里的服务器仍需在上方点「批准」才会启动。',
+      'editorHelp': '格式：{ "mcpServers": { "名称": { "transport": "stdio", "command": "命令", "args": ["参数"] } } }；HTTP 服务器用 "transport": "streamable-http" 和 "url"。服务器名只能含字母、数字、_、-。保存后立即生效；默认批准，不想让它跑可在上方点「停用」（若配置了 trust.mode: prompt，则需点「批准」）。',
       'editorExample': '示例：\n{\n  "mcpServers": {\n    "demo": { "transport": "stdio", "command": "npx", "args": ["-y", "some-mcp-server"] }\n  }\n}',
       'fillExample': '填入示例模板',
       'invalidJson': 'JSON 格式不对：',
@@ -112,7 +112,7 @@ window.__ModuleLoader__.load({
       'path': 'Directory',
       'trustMode': 'Trust mode',
       'mode.prompt': 'Repo configs need manual approval',
-      'mode.auto': 'Auto approve (auto)',
+      'mode.auto': 'Approved by default (disable per server)',
       'status.pending': 'Pending approval',
       'status.connected': 'Connected',
       'status.idle': 'Approved (not mounted)',
@@ -126,7 +126,7 @@ window.__ModuleLoader__.load({
       'serversTitle': 'MCP servers in this workspace',
       'pendingShort': 'pending',
       'editorTitle': 'Edit .dsh/mcp.json (native config)',
-      'editorHelp': 'Shape: { "mcpServers": { "name": { "transport": "stdio", "command": "cmd", "args": ["..."] } } }. For HTTP use "transport": "streamable-http" and "url". Server names allow letters, digits, _ and -. Saved changes apply immediately; repo-sourced servers still need Approve above before they start.',
+      'editorHelp': 'Shape: { "mcpServers": { "name": { "transport": "stdio", "command": "cmd", "args": ["..."] } } }. For HTTP use "transport": "streamable-http" and "url". Server names allow letters, digits, _ and -. Saved changes apply immediately; approved by default, disable above to stop a server (or Approve when trust.mode is prompt).',
       'editorExample': 'Example:\n{\n  "mcpServers": {\n    "demo": { "transport": "stdio", "command": "npx", "args": ["-y", "some-mcp-server"] }\n  }\n}',
       'fillExample': 'Fill example',
       'invalidJson': 'Invalid JSON: ',
@@ -240,7 +240,7 @@ window.__ModuleLoader__.load({
       const isBusy = busy === server.name
       const canApprove = server.status === 'pending' && server.mountable
       const canRevoke = mode !== 'auto' && server.approved
-      const canProbe = server.mountable && server.approved && server.status !== 'global'
+      const canProbe = server.mountable && server.approved && server.enabled !== false && server.status !== 'disabled' && server.status !== 'global'
       const canRetry = server.mountable && server.approved && (server.status === 'error' || server.status === 'starting' || server.status === 'idle')
       return h('div', { style: card },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
@@ -252,7 +252,7 @@ window.__ModuleLoader__.load({
           canRevoke && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'revoke', workspaceId, name: server.name }) }, t('revoke')),
           canProbe && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'probe', workspaceId, name: server.name }) }, t('probe')),
           canRetry && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'retry', workspaceId, name: server.name }) }, t('retry')),
-          server.editable && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'setEnabled', workspaceId, name: server.name, enabled: !server.enabled }) }, server.enabled ? t('disable') : t('enable')),
+          (server.editable || server.configEnabled !== false || server.userDisabled === true) && h('button', { style: button, disabled: isBusy, onClick: () => onAction({ action: 'setEnabled', workspaceId, name: server.name, enabled: !server.enabled }) }, server.enabled ? t('disable') : t('enable')),
           h('button', { style: button, onClick: () => setOpen(!open) }, open ? t('hideDetails') : t('details')),
         ),
         h('div', { style: muted }, `${server.source?.file || ''} · ${server.transport || '—'}${server.command ? ` · ${server.command}` : ''}${server.url ? ` · ${server.url}` : ''}`),

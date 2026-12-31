@@ -28,6 +28,10 @@ test('desiredEntries: only mountable entries and global-name policy', () => {
   assert.deepEqual(skipped.map((entry) => entry.name), ['disabled', 'broken'])
   assert.deepEqual(desiredEntries({ servers: [good] }, { isApproved: () => false }).pendingApproval.map((entry) => entry.name), ['good'])
   assert.deepEqual(desiredEntries({ servers: [good] }, { isApproved: () => false }).mountable, [])
+  const userDisabled = desiredEntries({ servers: [good] }, { isDisabled: (entry) => entry.name === 'good' })
+  assert.deepEqual(userDisabled.mountable, [])
+  assert.deepEqual(userDisabled.pendingApproval, [])
+  assert.deepEqual(userDisabled.skipped.map((entry) => entry.name), ['good'])
 
   const shadow = desiredEntries(
     { servers: [good, overridden] },

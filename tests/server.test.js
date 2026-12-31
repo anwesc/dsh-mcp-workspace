@@ -246,3 +246,47 @@ test('api: probe requires approval and uses the host; retry calls runtime.restar
     env.cleanup()
   }
 })
+
+test('api: auto mode can disable a read-only source server and persist the override', async () => {
+  const env = setup({ trustMode: 'auto' })
+  const claudeFile = join(env.workspaceDir, '.mcp.json')
+  try {
+    writeFileSync(claudeFile, JSON.stringify({
+      mcpServers: {
+        other: { type: 'stdio', command: 'node', args: ['other.js'] },
+      },
+    }, null, 2), 'utf8')
+
+    const before = await invoke(env.handler, { url: '/workspace-mcp/api?all=1' })
+    const view = before.body.workspaces.find((item) => item.workspace.id === 'ws-1')
+    const other = view.servers.find((server) => server.name === 'other')
+    assert.equal(other.status, 'idle')
+    assert.equal(other.editable, false)
+    assert.equal(other.enabled, true)
+    assert.equal(other.configEnabled, true)
+
+    const off = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'setEnabled', workspaceId: 'ws-1', name: 'other', enabled: false },
+    })
+    assert.equal(off.status, 200)
+    const otherOff = off.body.servers.find((server) => server.name === 'other')
+    assert.equal(otherOff.status, 'disabled')
+    assert.equal(otherOff.enabled, false)
+    assert.equal(otherOff.userDisabled, true)
+    assert.equal(env.trustStore.isDisabled('ws-1', 'other'), true)
+    assert.match(readFileSync(claudeFile, 'utf8'), /"other"/)
+    assert.deepEqual(JSON.parse(readFileSync(claudeFile, 'utf8')).mcpServers.other.type, 'stdio')
+
+    const on = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'setEnabled', workspaceId: 'ws-1', name: 'other', enabled: true },
+    })
+    const otherOn = on.body.servers.find((server) => server.name === 'other')
+    assert.equal(otherOn.status, 'idle')
+    assert.equal(otherOn.userDisabled, false)
+    assert.equal(env.trustStore.isDisabled('ws-1', 'other'), false)
+  } finally {
+    env.cleanup()
+  }
+})

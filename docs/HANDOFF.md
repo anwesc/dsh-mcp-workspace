@@ -37,9 +37,9 @@ pnpm test      # node --test，离线
 
 - 工作区声明默认读 `<工作区>/.dsh/mcp.json`（可写）；只读兼容 Claude Code `.mcp.json`、Cursor `.cursor/mcp.json`、VS Code `.vscode/mcp.json`、Codex `.codex/config.toml`，DSH 优先级最高。
 - 只支持 stdio + streamable-http；sse/ws 及未映射字段明确报出，不静默丢。
-- 仓库配置默认「待批准」，批准绑 SHA-256 指纹；模型工具只读（v1 仅 `workspace_mcp_status`）。
+- 仓库配置默认批准（`trust.mode: auto`），可在管理页/会话顶部浮层逐个停用；停用记录持久化（`.dsh/mcp.json` 写 `enabled`，只读来源存 `disabled.json`）。可显式配置 `trust.mode: prompt` 改回人工批准（绑 SHA-256 指纹）。模型工具只读（v1 仅 `workspace_mcp_status`）。
 - 挂载：纯 per-agent（每个会话及每个子代理各一份 MCP 实例，挂 `agent.ctx`）；`agent/created` 解析工作区并挂载，新建顶层会话短暂重试，空闲释放、热重挂。不依赖 `createScope`/`bindScopeParent` 绑定 agent key。
-- 界面：会话顶部 MCP 管理浮层 + 左侧边栏「MCP 管理」独立页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-mcp-workspace/`。
+- 界面：会话顶部 MCP 管理浮层 + 左侧边栏「MCP 管理」独立页（仅编辑 `.dsh/mcp.json`）；状态/批准/停用记录存 `$DSH_HOME/dsh-mcp-workspace/`。
 - 工程：bundle 插件（`cordis.patch.yml` 一行 Host + `./client`），依赖宿主自带包，不打包宿主副本。
 
 ## 环境与约束
@@ -54,4 +54,4 @@ pnpm test      # node --test，离线
 ## 待确认（开工前可再定）
 
 - `.agents/mcp.json` 是否也需要直接读取（本方案 v1 未纳入）。
-- `trust.mode` 除默认 `prompt` 外是否要提供 `auto` 配置项。
+- 已定：默认 `trust.mode = auto`（默认批准、可逐个停用）；`trust.mode: prompt` 为显式配置的人工批准模式。

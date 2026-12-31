@@ -31,12 +31,17 @@ export function desiredEntries(config, options = {}) {
   const globalNames = options.globalNames ?? new Set()
   const globalPriority = options.globalPriority !== false
   const isApproved = options.isApproved ?? (() => true)
+  const isDisabled = options.isDisabled ?? (() => false)
   const mountable = []
   const overriddenGlobal = []
   const skipped = []
   const pendingApproval = []
   for (const entry of config?.servers ?? []) {
     if (!isMountable(entry)) {
+      skipped.push(entry)
+      continue
+    }
+    if (isDisabled(entry)) {
       skipped.push(entry)
       continue
     }
@@ -103,6 +108,7 @@ export class WorkspaceMcpRuntime {
       probeTimeoutMs: options.probeTimeoutMs ?? 15_000,
       McpClientHost: options.McpClientHost,
       isApproved: options.isApproved,
+      isDisabled: options.isDisabled,
       loadConfig: options.loadConfig,
       logger: options.logger,
     }
@@ -410,6 +416,7 @@ export class WorkspaceMcpRuntime {
       globalNames: this.globalServerNames(),
       globalPriority: this.options.globalPriority,
       isApproved: (entry) => (typeof this.options.isApproved === 'function' ? this.options.isApproved(workspaceState.id, entry) : true),
+      isDisabled: (entry) => (typeof this.options.isDisabled === 'function' ? this.options.isDisabled(workspaceState.id, entry) : false),
     })
     agentState.overriddenGlobal = new Set(overriddenGlobal)
     agentState.pendingApproval = new Set(pendingApproval.map((entry) => entry.name))
@@ -546,6 +553,9 @@ export class WorkspaceMcpRuntime {
     const entry = (config.servers ?? []).find((item) => item.name === name)
     if (entry === undefined) throw Object.assign(new Error('服务器不存在'), { code: 'server-not-found' })
     if (!isMountable(entry)) throw Object.assign(new Error('该条目当前不可挂载'), { code: 'not-mountable' })
+    if (typeof this.options.isDisabled === 'function' && this.options.isDisabled(workspaceId, entry)) {
+      throw Object.assign(new Error('服务器已停用，不能测试连接'), { code: 'not-mountable' })
+    }
     if (typeof this.options.isApproved === 'function' && !this.options.isApproved(workspaceId, entry)) {
       throw Object.assign(new Error('服务器尚未批准，不能测试连接'), { code: 'not-approved' })
     }

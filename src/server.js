@@ -177,17 +177,27 @@ export function createWorkspaceMcpApi(options) {
       const name = typeof payload.name === 'string' ? payload.name : ''
       if (!name) throw new HttpError(400, 'name-required', 'name 必填')
       const enabled = payload.enabled === true
-      const file = nativeFile(workspace)
-      let parsed
-      try {
-        parsed = JSON.parse(readFileSync(file, 'utf8'))
-      } catch (error) {
-        throw new HttpError(400, 'native-unreadable', `无法读取 .dsh/mcp.json：${error instanceof Error ? error.message : String(error)}`)
+      const entry = (await workspaceEntries(workspace)).servers.find((item) => item.name === name)
+      if (entry === undefined) throw new HttpError(404, 'server-not-found', '服务器不存在')
+      if (entry.source?.file === '.dsh/mcp.json') {
+        const file = nativeFile(workspace)
+        let parsed
+        try {
+          parsed = JSON.parse(readFileSync(file, 'utf8'))
+        } catch (error) {
+          throw new HttpError(400, 'native-unreadable', `无法读取 .dsh/mcp.json：${error instanceof Error ? error.message : String(error)}`)
+        }
+        const raw = parsed?.mcpServers?.[name]
+        if (!isPlainObject(raw)) throw new HttpError(404, 'native-entry-not-found', '只有 .dsh/mcp.json 里的条目可在这里启停')
+        raw.enabled = enabled
+        writeNativeContent(workspace, `${JSON.stringify(parsed, null, 2)}\n`)
+        trustStore.setDisabled(workspace.id, name, false)
+      } else {
+        if (enabled && entry.enabled === false) {
+          throw new HttpError(400, 'read-only-disabled', '该来源的 enabled=false 是只读配置，无法在这里启用')
+        }
+        trustStore.setDisabled(workspace.id, name, !enabled)
       }
-      const raw = parsed?.mcpServers?.[name]
-      if (!isPlainObject(raw)) throw new HttpError(404, 'native-entry-not-found', '只有 .dsh/mcp.json 里的条目可开关')
-      raw.enabled = enabled
-      writeNativeContent(workspace, `${JSON.stringify(parsed, null, 2)}\n`)
       await runtime.refresh(workspace.id)
       return await describeWorkspace(workspace)
     }
@@ -206,6 +216,7 @@ export function createWorkspaceMcpApi(options) {
       const entry = (await workspaceEntries(workspace)).servers.find((item) => item.name === name)
       if (entry === undefined) throw new HttpError(404, 'server-not-found', '服务器不存在')
       if (!isMountable(entry)) throw new HttpError(400, 'not-mountable', '该条目当前不可挂载')
+      if (trustStore.isDisabled(workspace.id, name)) throw new HttpError(400, 'disabled', '服务器已停用，不能测试连接')
       if (trustMode !== 'auto' && !trustStore.isApproved(workspace.id, entry)) {
         throw new HttpError(403, 'not-approved', '服务器尚未批准，不能测试连接')
       }
@@ -305,12 +316,15 @@ export function workspaceServerViews(options) {
   const globalNames = runtime.globalServerNames()
   return (config.servers ?? []).map((entry) => {
     const summary = entrySummary(entry)
+    const configEnabled = entry.enabled !== false
+    const userDisabled = trustStore.isDisabled(workspaceId, entry.name)
+    const enabled = configEnabled && !userDisabled
     const approved = trustMode === 'auto' || trustStore.isApproved(workspaceId, entry)
     const records = agentRows.flatMap((agent) => agent.servers
       .filter((server) => server.name === entry.name)
       .map((server) => ({ agentId: agent.agentId, state: server.state, ...(server.error === undefined ? {} : { error: server.error }) })))
     let status
-    if (!entry.enabled) status = 'disabled'
+    if (!enabled) status = 'disabled'
     else if (!summary.mountable) status = 'error'
     else if (runtime.options.globalPriority && globalNames.has(entry.name)) status = 'global'
     else if (!approved) status = 'pending'
@@ -318,6 +332,6 @@ export function workspaceServerViews(options) {
     else if (records.some((record) => record.state === 'error')) status = 'error'
     else if (records.some((record) => record.state === 'starting')) status = 'starting'
     else status = 'idle'
-    return { ...summary, approved, status, agents: records }
+    return { ...summary, enabled, configEnabled, userDisabled, approved, status, agents: records }
   })
 }

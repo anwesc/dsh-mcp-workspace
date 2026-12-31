@@ -53,12 +53,11 @@
 
 ## 4. 信任与安全
 
-- 工作区文件里的服务器默认"待批准"（pending），不启动、不注册工具。
-- 面板里展示完整命令/参数/工作目录/环境变量/请求头后由用户点批准；模型工具没有批准与写配置的能力。
-- 批准记录 = 服务器名 + 所在工作区 + 定义指纹 SHA-256（覆盖 command、args、cwd、env、url、headers、transport 等）。任一字段变化 → 指纹不匹配 → 批准失效、运行中实例停掉，回到待批准。
-- "开关"（enabled）与"批准"分离：关闭不删批准，重新批准不自动启用。
-- 批准记录与插件状态存 `$DSH_HOME/dsh-mcp-workspace/`（或 DSH storage 服务），不写入仓库。
-- 可配 `trust.mode`：默认 `prompt`；`auto` 跳过人工批准（仅当用户显式配置时）。
+- 默认批准（`trust.mode: auto`）：工作区配置里的可挂载服务器会被自动挂载；用户可在管理页/会话顶部浮层逐个点「停用」。
+- 停用立即卸载对应 MCP 实例；重新启用后恢复挂载。`.dsh/mcp.json` 条目写回其 `enabled` 字段；只读来源（Claude/Cursor/VS Code/Codex）的停用记录存 `$DSH_HOME/dsh-mcp-workspace/disabled.json`，不改源文件。
+- 可显式配置 `trust.mode: prompt` 改回人工批准：批准记录 = 服务器名 + 所在工作区 + 定义指纹 SHA-256（覆盖 command、args、cwd、env、url、headers、transport 等）；任一字段变化 → 指纹不匹配 → 批准失效、运行中实例停掉，回到待批准。
+- 模型工具没有批准、写配置或启停的能力（v1 仅只读 `workspace_mcp_status`）。
+- 批准记录与停用记录等插件状态存 `$DSH_HOME/dsh-mcp-workspace/`（或 DSH storage 服务），不写入仓库。
 
 ## 5. 界面与工具
 
