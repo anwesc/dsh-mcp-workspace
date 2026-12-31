@@ -73,6 +73,10 @@ window.__ModuleLoader__.load({
       'header.error': '{n} 个异常',
       'header.empty': '无服务器',
       'header.noWorkspace': '未归属工作区',
+      'header.panelTitle': '当前会话的 MCP 管理',
+      'header.openManager': '全部工作区',
+      'header.openSidebar': '右侧栏',
+      'header.close': '关闭',
     }
     const en = {
       'tab.title': 'MCP',
@@ -138,6 +142,10 @@ window.__ModuleLoader__.load({
       'header.error': '{n} errors',
       'header.empty': 'No servers',
       'header.noWorkspace': 'No workspace',
+      'header.panelTitle': 'MCP management for this session',
+      'header.openManager': 'All workspaces',
+      'header.openSidebar': 'Sidebar',
+      'header.close': 'Close',
     }
 
     const text = {
@@ -597,23 +605,75 @@ window.__ModuleLoader__.load({
             h(McpSettingsPage, { t }))))
     }
 
-    /** 会话顶部的 MCP 状态按钮：显示当前会话工作区的待批准/连接数，点击打开右侧栏 MCP 标签页。 */
-    function McpHeaderButton({ sessionId, t, openTab }) {
+    /** 会话顶部的 MCP 入口：显示当前会话工作区的状态，点击展开该会话的 MCP 管理面板（服务器列表与批准等操作）。 */
+    function McpHeaderButton({ sessionId, t, openTab, openManager }) {
       const [summary, setSummary] = useState(null)
-      useEffect(() => {
-        let alive = true
-        const load = async () => {
-          try {
-            const result = await apiJson(`${API}?sessionId=${encodeURIComponent(sessionId)}`)
-            if (alive) setSummary(result)
-          } catch {
-            // 状态按钮静默失败，详情在右侧栏/管理页里看
-          }
+      const [open, setOpen] = useState(false)
+      const [anchor, setAnchor] = useState(null)
+      const [busy, setBusy] = useState('')
+      const [error, setError] = useState('')
+      const [probe, setProbe] = useState(null)
+      const rootRef = useRef(null)
+      const buttonRef = useRef(null)
+
+      const load = useCallback(async () => {
+        try {
+          const result = await apiJson(`${API}?sessionId=${encodeURIComponent(sessionId)}`)
+          setSummary(result)
+          setError('')
+        } catch (failure) {
+          setError(t('requestFailed') + failure.message)
         }
+      }, [sessionId, t])
+
+      useEffect(() => {
         void load()
-        const timer = setInterval(load, 5000)
-        return () => { alive = false; clearInterval(timer) }
-      }, [sessionId])
+        const timer = setInterval(() => { void load() }, 5000)
+        return () => clearInterval(timer)
+      }, [load])
+
+      const place = useCallback(() => {
+        const element = buttonRef.current
+        if (element === null) return
+        const rect = element.getBoundingClientRect()
+        setAnchor({ top: rect.bottom + 8, right: Math.max(8, window.innerWidth - rect.right) })
+      }, [])
+
+      useEffect(() => {
+        if (!open) return
+        const onDown = (event) => {
+          const root = rootRef.current
+          if (root === null) return
+          if (root.contains(event.target)) return
+          // 浮层是 fixed 定位，检查面板自身（anchor 由组件渲染，class 标记）
+          if (event.target.closest?.('[data-workspace-mcp-popover]') !== null) return
+          setOpen(false)
+        }
+        const onKey = (event) => { if (event.key === 'Escape') setOpen(false) }
+        const onResize = () => { place() }
+        document.addEventListener('mousedown', onDown)
+        document.addEventListener('keydown', onKey)
+        window.addEventListener('resize', onResize)
+        return () => {
+          document.removeEventListener('mousedown', onDown)
+          document.removeEventListener('keydown', onKey)
+          window.removeEventListener('resize', onResize)
+        }
+      }, [open, place])
+
+      const act = useCallback(async (payload) => {
+        setBusy(payload.name)
+        try {
+          const result = await apiJson(API, { method: 'POST', body: JSON.stringify(payload) })
+          setSummary({ ...result })
+          setProbe(result.probe || null)
+          setError('')
+        } catch (failure) {
+          setError(t('requestFailed') + failure.message)
+        } finally {
+          setBusy('')
+        }
+      }, [t])
 
       const servers = summary?.servers || []
       const pending = servers.filter((server) => server.status === 'pending').length
@@ -630,15 +690,67 @@ window.__ModuleLoader__.load({
         tone = 'var(--dsw-alias-error, #c0392b)'
       } else if (servers.length > 0) detail = t('header.connected').replace('{n}', String(connected))
 
-      return h('button', {
-        type: 'button',
-        title: t('header.title'),
-        'aria-label': `${t('tab.title')}: ${detail}`,
-        onClick: openTab,
-        style: { ...button, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', borderColor: tone },
-      },
-        h('span', { style: { fontWeight: 600 } }, t('tab.title')),
-        h('span', { style: { fontSize: '11px', opacity: 0.8 } }, detail))
+      return h('span', { ref: rootRef, style: { position: 'relative', display: 'inline-flex' } },
+        h('button', {
+          ref: buttonRef,
+          type: 'button',
+          title: t('header.title'),
+          'aria-label': `${t('tab.title')}: ${detail}`,
+          'aria-haspopup': 'dialog',
+          'aria-expanded': open,
+          onClick: () => {
+            if (open) { setOpen(false); return }
+            place()
+            setOpen(true)
+          },
+          style: { ...button, padding: '2px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', borderColor: tone },
+        },
+          h('span', { style: { fontWeight: 600 } }, t('tab.title')),
+          h('span', { style: { fontSize: '11px', opacity: 0.8 } }, detail)),
+        open && anchor !== null && h('div', {
+          'data-workspace-mcp-popover': 'true',
+          role: 'dialog',
+          'aria-label': t('header.panelTitle'),
+          style: {
+            ...text,
+            position: 'fixed', top: `${anchor.top}px`, right: `${anchor.right}px`, zIndex: 2147483000,
+            width: 'min(460px, calc(100vw - 24px))', maxHeight: 'min(70vh, 620px)', overflowY: 'auto',
+            boxSizing: 'border-box', padding: '12px', borderRadius: '10px',
+            border: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,0.35))',
+            background: 'var(--dsw-alias-bg-primary, #1b1d22)',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+            display: 'flex', flexDirection: 'column', gap: '8px',
+          },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+            h('div', { style: { flex: 1, fontWeight: 600 } }, t('header.panelTitle')),
+            h('button', { style: button, onClick: () => { setOpen(false); openManager() } }, t('header.openManager')),
+            h('button', { style: button, onClick: () => { setOpen(false); openTab() } }, t('header.openSidebar')),
+            h('button', { style: button, 'aria-label': t('header.close'), onClick: () => setOpen(false) }, '×')),
+          summary?.workspace && h('div', { style: { ...muted, wordBreak: 'break-all' } }, `${summary.workspace.title || summary.workspace.id} · ${summary.workspace.rootDir || ''}`),
+          summary && h('div', { style: muted }, `${t('trustMode')}: ${t(`mode.${summary.mode}`)}`),
+          error !== '' && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, error),
+          probe && h('div', {
+            style: {
+              ...muted,
+              color: probe.ok ? 'var(--dsw-alias-success, #1c8a4b)' : 'var(--dsw-alias-error, #c0392b)',
+            },
+          }, probe.ok
+            ? `${probe.name}: ${t('probeOk')} · ${t('tools')}: ${(probe.toolNames || []).join(', ') || '—'} · ${probe.durationMs}ms`
+            : `${probe.name}: ${t('probeFail')} · ${probe.message}`),
+          summary === null && h('div', { style: muted }, t('loading')),
+          summary !== null && summary.workspace === null && h('div', { style: muted }, t('noWorkspace')),
+          summary !== null && summary.workspace !== null && servers.length === 0 && h('div', { style: muted }, t('empty')),
+          servers.map((server) => h(ServerRow, {
+            key: server.name,
+            server,
+            workspaceId: summary.workspace?.id,
+            mode: summary.mode,
+            t,
+            busy,
+            onAction: act,
+          })),
+        ))
     }
 
     return {
@@ -675,6 +787,10 @@ window.__ModuleLoader__.load({
             openTab: () => {
               const right = ctx.get?.('sidebarRight')
               if (right !== undefined && typeof right.openTab === 'function') right.openTab('workspaceMcp')
+            },
+            openManager: () => {
+              const layout = ctx.get?.('layout')
+              if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel('workspace-mcp')
             },
           }),
         }, McpHeaderButton))
