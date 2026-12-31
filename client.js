@@ -10,8 +10,6 @@ window.__ModuleLoader__.load({
 
     const zh = {
       'tab.title': 'MCP',
-      'guide.title': 'MCP',
-      'guide.description': '当前工作区的 MCP 服务器与批准状态',
       'settings.label': 'MCP 管理',
       'refresh': '刷新',
       'loading': '正在加载…',
@@ -75,13 +73,10 @@ window.__ModuleLoader__.load({
       'header.noWorkspace': '未归属工作区',
       'header.panelTitle': '当前会话的 MCP 管理',
       'header.openManager': '全部工作区',
-      'header.openSidebar': '右侧栏',
       'header.close': '关闭',
     }
     const en = {
       'tab.title': 'MCP',
-      'guide.title': 'MCP',
-      'guide.description': 'MCP servers and approval state for the current workspace',
       'settings.label': 'MCP',
       'refresh': 'Refresh',
       'loading': 'Loading…',
@@ -144,7 +139,6 @@ window.__ModuleLoader__.load({
       'header.noWorkspace': 'No workspace',
       'header.panelTitle': 'MCP management for this session',
       'header.openManager': 'All workspaces',
-      'header.openSidebar': 'Sidebar',
       'header.close': 'Close',
     }
 
@@ -263,99 +257,6 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: muted }, `${server.source?.file || ''} · ${server.transport || '—'}${server.command ? ` · ${server.command}` : ''}${server.url ? ` · ${server.url}` : ''}`),
         open && h(Detail, { server, t }),
-      )
-    }
-
-    function McpTabBody({ sessionId, t }) {
-      const [data, setData] = useState(null)
-      const [error, setError] = useState('')
-      const [loading, setLoading] = useState(true)
-      const [busy, setBusy] = useState('')
-      const dataRef = useRef(null)
-      const busyRef = useRef('')
-      const requestSeq = useRef(0)
-
-      const load = useCallback(async (manual = false) => {
-        if (busyRef.current !== '') return
-        const seq = ++requestSeq.current
-        if (manual || dataRef.current === null) setLoading(true)
-        try {
-          const result = await apiJson(`${API}?sessionId=${encodeURIComponent(sessionId)}`)
-          if (seq !== requestSeq.current) return
-          dataRef.current = result
-          setData(result)
-          setError('')
-        } catch (failure) {
-          if (seq === requestSeq.current) setError(t('requestFailed') + failure.message)
-        } finally {
-          if (seq === requestSeq.current) setLoading(false)
-        }
-      }, [sessionId, t])
-
-      useEffect(() => {
-        void load(true)
-        const timer = setInterval(() => { void load(false) }, 3000)
-        return () => clearInterval(timer)
-      }, [load])
-
-      const act = useCallback(async (payload) => {
-        busyRef.current = payload.name
-        setBusy(payload.name)
-        const seq = ++requestSeq.current
-        try {
-          const result = await apiJson(API, { method: 'POST', body: JSON.stringify(payload) })
-          if (seq === requestSeq.current) {
-            dataRef.current = result
-            setData(result)
-            setError('')
-          }
-        } catch (failure) {
-          if (seq === requestSeq.current) setError(t('requestFailed') + failure.message)
-        } finally {
-          busyRef.current = ''
-          setBusy('')
-        }
-      }, [t])
-
-      const workspace = data?.workspace
-      const servers = data?.servers || []
-      const workspaceDiagnostics = data?.diagnostics || []
-      const hasWorkspaceError = workspaceDiagnostics.some((item) => item.severity === 'error')
-      return h('div', { style: { ...text, padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', overflow: 'auto', height: '100%', boxSizing: 'border-box' } },
-        h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: '8px' } },
-          h('div', { style: { flex: 1, minWidth: 0 } },
-            h('div', { style: { fontWeight: 600 } }, t('tab.title')),
-            workspace && h('div', { style: { ...muted, wordBreak: 'break-all' } }, `${workspace.title} · ${workspace.rootDir}`),
-            data && h('div', { style: muted }, `${t('trustMode')}: ${t(`mode.${data.mode}`)}`)),
-          h('button', { style: button, onClick: () => { void load(true) }, disabled: loading }, t('refresh')),
-        ),
-        error !== '' && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, error),
-        data?.probe && h('div', {
-          style: {
-            ...card,
-            background: 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.06))',
-            color: data.probe.ok ? 'var(--dsw-alias-success, #1c8a4b)' : 'var(--dsw-alias-error, #c0392b)',
-            fontSize: '12px',
-          },
-        }, data.probe.ok
-          ? `${data.probe.name}: ${t('probeOk')} · ${t('tools')}: ${(data.probe.toolNames || []).join(', ') || '—'} · ${data.probe.durationMs}ms`
-          : `${data.probe.name}: ${t('probeFail')} · ${data.probe.message}`),
-        workspaceDiagnostics.map((item, index) => h('div', {
-          key: `workspace-diagnostic-${index}`,
-          style: { color: item.severity === 'error' ? 'var(--dsw-alias-error, #c0392b)' : 'var(--dsw-alias-text-secondary, inherit)', fontSize: '12px' },
-        }, `${item.severity}: ${item.code} — ${item.message}`)),
-        data === null && loading && h('div', { style: muted }, t('loading')),
-        data !== null && workspace === null && h('div', { style: muted }, t('noWorkspace')),
-        data !== null && workspace !== null && servers.length === 0 && !hasWorkspaceError && h('div', { style: muted }, t('empty')),
-        servers.map((server) => h(ServerRow, {
-          key: server.name,
-          server,
-          workspaceId: workspace?.id,
-          mode: data.mode,
-          t,
-          busy,
-          onAction: act,
-        })),
       )
     }
 
@@ -606,7 +507,7 @@ window.__ModuleLoader__.load({
     }
 
     /** 会话顶部的 MCP 入口：显示当前会话工作区的状态，点击展开该会话的 MCP 管理面板（服务器列表与批准等操作）。 */
-    function McpHeaderButton({ sessionId, t, openTab, openManager }) {
+    function McpHeaderButton({ sessionId, t, openManager }) {
       const [summary, setSummary] = useState(null)
       const [open, setOpen] = useState(false)
       const [anchor, setAnchor] = useState(null)
@@ -725,7 +626,6 @@ window.__ModuleLoader__.load({
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
             h('div', { style: { flex: 1, fontWeight: 600 } }, t('header.panelTitle')),
             h('button', { style: button, onClick: () => { setOpen(false); openManager() } }, t('header.openManager')),
-            h('button', { style: button, onClick: () => { setOpen(false); openTab() } }, t('header.openSidebar')),
             h('button', { style: button, 'aria-label': t('header.close'), onClick: () => setOpen(false) }, '×')),
           summary?.workspace && h('div', { style: { ...muted, wordBreak: 'break-all' } }, `${summary.workspace.title || summary.workspace.id} · ${summary.workspace.rootDir || ''}`),
           summary && h('div', { style: muted }, `${t('trustMode')}: ${t(`mode.${summary.mode}`)}`),
@@ -754,28 +654,10 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'sidebarRightTabs'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en, ja: en, es: en, fr: en, de: en, ru: en, pt: en }), 'workspace-mcp: locale')
         const t = ctx.locale.bind(NS)
-        ctx.effect(() => ctx.sidebarRightTabs.register({
-          id: 'dsh-mcp-workspace/tab',
-          kind: 'workspaceMcp',
-          priority: 'extension',
-          title: () => t('tab.title'),
-          guide: [{
-            id: 'mcp',
-            order: 80,
-            title: () => t('guide.title'),
-            description: () => t('guide.description'),
-          }],
-        }), 'workspace-mcp: tab type')
-        ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-          name: 'sidebar.right.pane.tab',
-          key: 'dsh-mcp-workspace/tab',
-          locale: NS,
-          inject: () => ({ t }),
-        }, McpTabBody))
         ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities',
           id: 'workspace-mcp',
@@ -784,10 +666,6 @@ window.__ModuleLoader__.load({
           locale: NS,
           inject: () => ({
             t,
-            openTab: () => {
-              const right = ctx.get?.('sidebarRight')
-              if (right !== undefined && typeof right.openTab === 'function') right.openTab('workspaceMcp')
-            },
             openManager: () => {
               const layout = ctx.get?.('layout')
               if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel('workspace-mcp')

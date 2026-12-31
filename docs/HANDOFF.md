@@ -8,7 +8,7 @@
 - **M0 已完成**：判定采用纯 per-agent 挂载（Web preset 会话不能 bindScopeParent 到工作区）；隔离 `McpClientHost` 只做 validate/probe；子代理经 `parentSession` 回溯工作区并单独挂载。细节与证据见 `docs/M0-PROBE.md`。
 - **M1 已完成**：`src/model.js`、五个 adapter、`src/merge.js`、`src/variables.js`、`src/config.js`、测试 fixture/单测。细节见 `docs/M1.md`。
 - **M2 已完成**：`src/runtime.js` + `index.js`（真实 Host 入口，提供 `ctx.workspaceMcp` 服务与 `snapshot()`）；per-agent/per-server 插件 fiber + 隔离 host；父链解析子代理、新建会话短重试、`agent/disposed` 释放、`fs.watch` 热重挂、全局同名跳过；`idleTimeoutMs` 默认 0（关）。21 项单测全过；Desktop live 验证记录见 `docs/M2.md`。
-- **M3 已完成**：`src/trust.js`（SHA-256 指纹批准存储）、`src/server.js`（同源 HTTP API `/workspace-mcp/api`）、`client.js`（右侧栏 MCP Tab + MCP 管理页，locale/主题 token）、运行时按批准过滤；默认 prompt，可配 `trust.mode: auto`。27 项单测全过；真实浏览器 UI 验收见 `docs/M3.md`。管理页入口已改为左侧边栏「插件」下面、插件市场上面 order 0.9 的「MCP 管理」（`sidebar.panellist` + `main`），不再挂到全局 Settings；管理页按工作区切换，服务器行有批准等操作，编辑区有格式说明/示例/填入模板；会话顶部右侧新增 MCP 状态按钮，点击展开当前会话工作区的 MCP 管理面板（服务器列表与批准/测试等操作，另有全部工作区与右侧栏入口）。
+- **M3 已完成**：`src/trust.js`（SHA-256 指纹批准存储）、`src/server.js`（同源 HTTP API `/workspace-mcp/api`）、`client.js`（MCP 管理页，locale/主题 token）、运行时按批准过滤；默认 prompt，可配 `trust.mode: auto`。27 项单测全过；真实浏览器 UI 验收见 `docs/M3.md`。管理页入口已改为左侧边栏「插件」下面、插件市场上面 order 0.9 的「MCP 管理」（`sidebar.panellist` + `main`），不再挂到全局 Settings；管理页按工作区切换，服务器行有批准等操作，编辑区有格式说明/示例/填入模板；会话顶部右侧新增 MCP 状态按钮，点击展开当前会话工作区的 MCP 管理浮层（服务器列表与批准/测试等操作，另有「全部工作区」入口）。原右侧栏 MCP 标签页已移除。
 - **M4 已完成（0.1.0）**：只读工具 `workspace_mcp_status`、测试连接/重试（API+UI）、OAuth 配置透传说明、`docs/INSTALL.md`、`npm pack --dry-run` 通过；28 项单测全过；live 子代理验证只读状态工具返回 connected/approved 并实际调用探针成功。
 - **遗留（非阻塞）**：设置页"保存"、侧栏"重试""停用/启用"按钮未点验（后端/单测已覆盖）；交互式 OAuth 授权 UI 未做；未发布 npm。`probe`/`restart` 已 live 验证（`.scratch/m4verify/`）。详见 `docs/M4.md`。
 
@@ -39,7 +39,7 @@ pnpm test      # node --test，离线
 - 只支持 stdio + streamable-http；sse/ws 及未映射字段明确报出，不静默丢。
 - 仓库配置默认「待批准」，批准绑 SHA-256 指纹；模型工具只读（v1 仅 `workspace_mcp_status`）。
 - 挂载：纯 per-agent（每个会话及每个子代理各一份 MCP 实例，挂 `agent.ctx`）；`agent/created` 解析工作区并挂载，新建顶层会话短暂重试，空闲释放、热重挂。不依赖 `createScope`/`bindScopeParent` 绑定 agent key。
-- 界面：右侧栏 Tab「MCP」+ 左侧边栏「MCP 管理」独立页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-mcp-workspace/`。
+- 界面：会话顶部 MCP 管理浮层 + 左侧边栏「MCP 管理」独立页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-mcp-workspace/`。
 - 工程：bundle 插件（`cordis.patch.yml` 一行 Host + `./client`），依赖宿主自带包，不打包宿主副本。
 
 ## 环境与约束
