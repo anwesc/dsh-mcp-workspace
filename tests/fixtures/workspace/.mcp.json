@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "shared": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["claude-shared.js", "${SHARED_TOKEN}"],
+      "env": { "TOKEN": "${SHARED_TOKEN}" },
+      "cwd": "."
+    },
+    "claude-http": {
+      "type": "http",
+      "url": "https://claude.example/mcp",
+      "headers": { "X-Token": "${SHARED_TOKEN}" }
+    },
+    "claude-sse": {
+      "type": "sse",
+      "url": "https://claude.example/sse"
+    },
+    "bad name!": {
+      "command": "node",
+      "args": []
+    },
+    "claude-cursor-only": {
+      "command": "node",
+      "args": ["claude-only.js"],
+      "envFile": ".env"
+    }
+  }
+}

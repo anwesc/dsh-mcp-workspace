@@ -1,0 +1,21 @@
+{
+  "inputs": [
+    { "id": "apiKey", "type": "promptString", "description": "API key", "password": true }
+  ],
+  "servers": {
+    "shared": { "type": "stdio", "command": "node", "args": ["vscode-shared.js"] },
+    "vscode-input": {
+      "type": "http",
+      "url": "https://vscode.example/mcp",
+      "headers": { "Authorization": "Bearer ${input:apiKey}" }
+    },
+    "vscode-stdio": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "example-mcp"],
+      "env": { "KEY": "${PROJECT_ENV}" },
+      "envFile": "${workspaceFolder}/.env"
+    },
+    "vscode-sse": { "type": "sse", "url": "https://vscode.example/sse" }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "mcpServers": {
+    "shared": {
+      "transport": "stdio",
+      "command": "node",
+      "args": ["dsh-shared.js", "${PROJECT_ENV}"],
+      "env": {
+        "A": "${DSH_ENV_ONLY}",
+        "B": "${PROJECT_ENV}",
+        "C": "${PROCESS_ENV}",
+        "D": "${CRED_ONLY}"
+      },
+      "reconnect": { "enabled": false },
+      "toolLoading": "on-demand",
+      "toolCallTimeoutMs": 1234,
+      "unexpectedField": 1
+    },
+    "dsh-http": {
+      "type": "http",
+      "url": "https://dsh.example/mcp",
+      "oauth": { "credentialKey": "oauth-key-ref" }
+    },
+    "dsh-cred": {
+      "transport": "streamable-http",
+      "url": "https://dsh.example/cred",
+      "headers": { "Authorization": "Bearer ${credential:my-ref}" }
+    },
+    "dsh-disabled": {
+      "transport": "stdio",
+      "command": "node",
+      "enabled": false
+    },
+    "dsh-broken": {
+      "transport": "stdio",
+      "command": ""
+    },
+    "missing-var": {
+      "transport": "stdio",
+      "command": "node",
+      "env": { "X": "${NOT_DEFINED_ANYWHERE}" }
+    }
+  }
+}

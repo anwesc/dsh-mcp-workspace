@@ -1,6 +1,6 @@
 # 方案：dsh-workspace-mcp（工作区级 MCP 管理插件）
 
-状态：规划 v1.1（2026-12-31，M0 已完成，结论见 [M0-PROBE.md](M0-PROBE.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
+状态：规划 v1.2（2026-12-31，M0 已完成、M1 已完成；见 [M0-PROBE.md](M0-PROBE.md)、[M1.md](M1.md)）。目标宿主：DeepSeek Harness 0.4.0-rc.2（Desktop profile `desktop`）。
 
 ## 1. 目标与不做的
 
@@ -37,7 +37,7 @@
 （`.agents/mcp.json` 暂不纳入，后续可按需加。）
 
 每个格式一个 adapter（`src/adapters/<format>.js`），输出统一内部模型：
-`{ name, transport: 'stdio'|'streamable-http', command?, args?, env?, cwd?, url?, headers?, enabled, timeout?, oauth?, source: {file, key}, diagnostics[] }`。
+`{ name, transport: 'stdio'|'streamable-http', command?, args?, env?, cwd?, url?, headers?, enabled, oauth?, reconnect?, toolLoading?, catalogDescriptionMaxLength?, toolCallTimeoutMs?, startupTimeoutMs?, closeTimeoutMs?, expandTemplates?, failOnStartupError?, maxInstructionBytes?, source: {file, key}, diagnostics[], unmapped[] }`。诊断项 `{ severity: 'error'|'warning', code, message, field? }`；`toMcpClientConfig(server)` 产出宿主 `McpClientHost.validate`/`McpClient` 可直接接收的配置。
 
 口径：
 - 只支持 stdio 与 streamable-http；sse/ws 等 → 该条目标"不支持传输"，不挂载。
@@ -98,14 +98,14 @@ dsh-workspace-mcp/
   3. Web preset 会话的 agent key 已被 preset 绑定，`bindScopeParent(agent, workspaceKey)` 抛 `already bound`；回退 per-agent 挂载正常。
   4. `agent/created`：新建顶层会话 `resolveBySession` 暂不可用（attach 之后约 20ms 才可解析）；已有会话可用；子代理恒为 undefined，需经 `parentSession` 回溯。`agent/pre-step` 时顶层可用，但工具快照已在 pre-step 前捕获。
   判定：采用**纯 per-agent 挂载**；1 用隔离 host 解决；其余设计不变。
-- **M1（下一步）**：adapter + 配置解析，纯函数，离线单测（不接宿主、不挂 MCP）：
+- **M1 配置解析层（已完成，2026-12-31）**：纯函数，离线单测（不接宿主、不挂 MCP）。实现口径与测试覆盖见 [M1.md](M1.md)；当前 `index.js` 仅为空壳，运行时留给 M2。
   - 工程骨架：`package.json`（`dsh.bundle.patch`、`exports`、`engines.dsh`、`peerDependencies`）、`src/model.js`、`src/adapters/{claude,cursor,vscode,codex,dsh-native}.js`、`src/merge.js`、`src/variables.js`、`tests/fixtures/`；ESM JS + JSDoc，无构建步骤，`node --test` 跑测试。
   - 五个来源：Claude `.mcp.json`、Cursor `.cursor/mcp.json`、VS Code `.vscode/mcp.json`（含 `inputs`/`${input:NAME}`）、Codex `.codex/config.toml`（`smol-toml`）、本插件 `.dsh/mcp.json`；低→高优先级合并，同名覆盖；只做只读解析，M1 不写文件。
-  - 统一模型：`{ name, transport: 'stdio'|'streamable-http', command, args, env, cwd, url, headers, enabled, timeout?, oauth?, source, diagnostics[] }`；`type: 'stdio'|'http'` 归一化；省略 transport 按有无 `url` 推断；sse/ws → 标"不支持传输"；名称不合 `[A-Za-z0-9_-]{1,32}` → error 条目；坏条目隔离。
+  - 统一模型见 §3；`type: 'stdio'|'http'` 归一化；省略 transport 按有无 `url` 推断；sse/ws → 标"不支持传输"；名称不合 `[A-Za-z0-9_-]{1,32}` → error 条目；坏条目隔离。
   - 未映射字段（工具 allow/deny、autoApprove、`envFile` 等）按条目列出，不静默丢。
   - 变量解析（纯函数，可注入环境/文件内容）：`${VAR}` 顺序 项目 `.dsh/.env` → 项目 `.env` → 进程环境 → `$DSH_HOME/.credentials.yaml`；`${input:NAME}` 取配置 inputs；`${credential:REF}` 原样透传；缺失变量 → 该条 error，不挂载；掩码留给 M3。
   - 验收：五种格式 fixture（含坏条目、未映射字段、sse/ws、缺变量、非法名称、同名优先级覆盖）全部离线通过；不依赖宿主运行时；函数尽量同步纯函数。
-- **M2（M1 之后）**：运行时（按 agent 懒挂载/释放/热重挂）+ 全局同名策略；按 M0 结论实现 per-agent 挂载与子代理/新建会话解析。
+- **M2（下一步）**：运行时（按 agent 懒挂载/释放/热重挂）+ 全局同名策略；按 M0 结论实现 per-agent 挂载与子代理/新建会话解析。
 - **M3**：信任存储与指纹 + 右侧栏 Tab + 设置页 + 远程 API。
 - **M4**：OAuth 透传、诊断、文档、安装说明（`dsh plugin add` / 本地 link 安装）、发布打包。
 

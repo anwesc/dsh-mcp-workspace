@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "shared": { "command": "node", "args": ["cursor-shared.js"] },
+    "cursor-stdio": {
+      "command": "uvx",
+      "args": ["mcp-server-git"],
+      "env": { "GIT_TOKEN": "${CRED_VAR}" },
+      "envFile": ".env.cursor"
+    },
+    "cursor-http": {
+      "url": "https://cursor.example/mcp",
+      "headers": { "Authorization": "Bearer ${CRED_VAR}" }
+    }
+  }
+}

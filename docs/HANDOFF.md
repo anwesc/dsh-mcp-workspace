@@ -4,9 +4,17 @@
 
 - 本地目录：`D:\01_Code\github\dsh-workspace-mcp`（git 已初始化，分支 `main`）。
 - 远端仓库：https://github.com/anwesc/dsh-workspace-mcp（公开；初始提交已推送）。
-- 仓库里只有文档：`README.md`、`docs/PLAN.md`（方案 v1.1）、`docs/RESEARCH.md`（宿主事实 + 社区调研）、`docs/M0-PROBE.md`（M0 探针结论）、`docs/HANDOFF.md`（本文件）、`.gitignore`、`LICENSE`。
+- 文档：`README.md`、`docs/PLAN.md`（方案 v1.2）、`docs/RESEARCH.md`、`docs/M0-PROBE.md`、`docs/M1.md`、`docs/HANDOFF.md`、`.gitignore`、`LICENSE`。
 - **M0 已完成**：判定采用纯 per-agent 挂载（Web preset 会话不能 bindScopeParent 到工作区）；隔离 `McpClientHost` 只做 validate/probe；子代理经 `parentSession` 回溯工作区并单独挂载。细节与证据见 `docs/M0-PROBE.md`。
-- **还没有产品代码**；下一步是方案里的 **M1**：adapter + 配置解析（纯函数，离线单测，不接宿主）。
+- **M1 已完成**：`package.json` 骨架、`src/model.js`、五个 adapter、`src/merge.js`、`src/variables.js`、`src/config.js`、`tests/`（17 项离线单测全过）。`index.js` 仍是空壳。细节见 `docs/M1.md`。
+- **下一步是 M2**：按 M0 结论实现 per-agent 运行时挂载、子代理/新建会话解析时机、空闲释放、热重挂、全局同名策略。
+
+## 跑测试
+
+```powershell
+pnpm install   # 首次；安装 smol-toml、yaml（node_modules 已在 .gitignore）
+pnpm test      # node --test，离线
+```
 
 ## 怎么切过来（点选）
 

@@ -1,0 +1,19 @@
+[mcp_servers.shared]
+command = "node"
+args = ["codex-shared.js"]
+
+[mcp_servers.codex-stdio]
+command = "npx"
+args = ["-y", "codex-mcp"]
+env = { EXPLICIT = "value" }
+env_vars = ["CODEX_FORWARDED", "EXPLICIT"]
+cwd = "."
+enabled = false
+startup_timeout_sec = 1.5
+tool_timeout_sec = 60
+unknown_knob = "kept in unmapped"
+
+[mcp_servers.codex-http]
+url = "https://codex.example/mcp"
+bearer_token_env_var = "CODEX_TOKEN"
+http_headers = { "X-Other" = "1" }
