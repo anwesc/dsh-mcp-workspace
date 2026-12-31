@@ -1,8 +1,8 @@
-# dsh-workspace-mcp
+# dsh-mcp-workspace
 
 工作区级 MCP 管理插件（DeepSeek Harness）。每个工作区自带一份 MCP 声明，只对该工作区的会话生效；直接读取 Claude Code、Cursor、VS Code、Codex 的 MCP 配置格式；仓库里的服务器默认要人工批准后才运行。
 
-> 发布包名：**`dsh-mcp-workspace`**（npm 上的 `dsh-workspace-mcp` 已被另一个项目占用；仓库目录仍叫 `dsh-workspace-mcp`）。
+> 发布包名、仓库名、目录名均为 **`dsh-mcp-workspace`**（npm 上的 `dsh-workspace-mcp` 已被另一个项目占用，不要装错）。
 
 > 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：信任门禁、右侧栏 MCP Tab、设置页、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`；真实浏览器 UI 已验收主流程（批准、测试连接、详情、撤销批准、设置页展示）。交互式 OAuth 授权 UI 与部分按钮（保存/重试/启停）未点验（见 [docs/M4.md](docs/M4.md)）。
 

@@ -6,7 +6,7 @@
 
 1. 打开 DeepSeek Harness 主界面。
 2. 左侧点 **Plugins**（插件）。
-3. 点 **Add plugin**（添加插件），选择本地目录 `D:\01_Code\github\dsh-workspace-mcp`（仓库根目录，含 `package.json`）。
+3. 点 **Add plugin**（添加插件），选择本地目录 `D:\01_Code\github\dsh-mcp-workspace`（仓库根目录，含 `package.json`）。
 4. 安装完成后确认插件 **dsh-mcp-workspace** 处于启用状态；如提示需要刷新页面，按提示刷新。
 
 > 插件会从 DSH 安装里解析 `@deepseek-ai/dsh-mcp-client`、`@deepseek-ai/dsh-scope` 等宿主包；仓库里不要自己装这些 peer 的副本（本仓库的 `pnpm-workspace.yaml` 已设 `autoInstallPeers: false`）。

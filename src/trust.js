@@ -11,11 +11,11 @@ export function fingerprintEntry(entry) {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-/** File-backed approval records under `$DSH_HOME/dsh-workspace-mcp/approvals.json`. */
+/** File-backed approval records under `$DSH_HOME/dsh-mcp-workspace/approvals.json`. */
 export class TrustStore {
   constructor(options = {}) {
     const dshHome = options.dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')
-    this.dir = options.stateDir ?? join(dshHome, 'dsh-workspace-mcp')
+    this.dir = options.stateDir ?? join(dshHome, 'dsh-mcp-workspace')
     this.file = options.file ?? join(this.dir, 'approvals.json')
     this.data = { version: 1, approvals: {} }
     this.load()

@@ -2,7 +2,7 @@
 
 运行环境：DeepSeek Harness **0.4.0-rc.2**，Desktop profile `desktop`，Electron 44.11.5 / Node 24.22.3，Web GUI `http://127.0.0.1:54727`。
 
-探针插件 `dsh-workspace-mcp-probe` 写在 `.scratch/probe/`（不入库；测完已停止并从 profile 卸载）。它挂了一个最小 stdio MCP 服务（工具 `mcp__wsprobe__ping`），并另外用 `serverName: wsprobe_ws` 在工作区作用域挂一层做对照（`mcp__wsprobe_ws__ping`）。对照工作区：目标 `dsh-workspace-mcp` 与另一个工作区 `fix-ci`，外加当时存活的 3 个其他工作区会话。
+探针插件 `dsh-workspace-mcp-probe` 写在 `.scratch/probe/`（不入库；测完已停止并从 profile 卸载）。它挂了一个最小 stdio MCP 服务（工具 `mcp__wsprobe__ping`），并另外用 `serverName: wsprobe_ws` 在工作区作用域挂一层做对照（`mcp__wsprobe_ws__ping`）。对照工作区：目标 `dsh-mcp-workspace` 与另一个工作区 `fix-ci`，外加当时存活的 3 个其他工作区会话。
 
 ## 结论速览
 

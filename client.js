@@ -423,7 +423,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(NS, { zh, en, ja: en, es: en, fr: en, de: en, ru: en, pt: en }), 'workspace-mcp: locale')
         const t = ctx.locale.bind(NS)
         ctx.effect(() => ctx.sidebarRightTabs.register({
-          id: 'dsh-workspace-mcp/tab',
+          id: 'dsh-mcp-workspace/tab',
           kind: 'workspaceMcp',
           priority: 'extension',
           title: () => t('tab.title'),
@@ -436,7 +436,7 @@ window.__ModuleLoader__.load({
         }), 'workspace-mcp: tab type')
         ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
           name: 'sidebar.right.pane.tab',
-          key: 'dsh-workspace-mcp/tab',
+          key: 'dsh-mcp-workspace/tab',
           locale: NS,
           inject: () => ({ t }),
         }, McpTabBody))

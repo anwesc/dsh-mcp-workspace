@@ -2,8 +2,8 @@
 
 ## 现在在哪、有什么
 
-- 本地目录：`D:\01_Code\github\dsh-workspace-mcp`（git 已初始化，分支 `main`）。
-- 远端仓库：https://github.com/anwesc/dsh-workspace-mcp（公开；初始提交已推送）。
+- 本地目录：`D:\01_Code\github\dsh-mcp-workspace`（git 已初始化，分支 `main`）。
+- 远端仓库：https://github.com/anwesc/dsh-mcp-workspace（公开；远端目前只含初始提交，本地后续提交未推送，按需推送）。
 - 文档：`README.md`、`docs/PLAN.md`（方案 v1.5）、`docs/RESEARCH.md`、`docs/M0-PROBE.md`、`docs/M1.md`、`docs/M2.md`、`docs/M3.md`、`docs/M4.md`、`docs/INSTALL.md`、`docs/HANDOFF.md`、`.gitignore`、`LICENSE`。
 - **M0 已完成**：判定采用纯 per-agent 挂载（Web preset 会话不能 bindScopeParent 到工作区）；隔离 `McpClientHost` 只做 validate/probe；子代理经 `parentSession` 回溯工作区并单独挂载。细节与证据见 `docs/M0-PROBE.md`。
 - **M1 已完成**：`src/model.js`、五个 adapter、`src/merge.js`、`src/variables.js`、`src/config.js`、测试 fixture/单测。细节见 `docs/M1.md`。
@@ -24,14 +24,14 @@ pnpm test      # node --test，离线
 ## 怎么切过来（点选）
 
 1. 打开 DeepSeek Harness 主界面。
-2. 左侧工作区栏点 **添加工作区**（或工作区下拉里的新增入口），选择文件夹 `D:\01_Code\github\dsh-workspace-mcp`。
+2. 左侧工作区栏点 **添加工作区**（或工作区下拉里的新增入口），选择文件夹 `D:\01_Code\github\dsh-mcp-workspace`。
 3. 在该工作区下 **新建会话**，先把 `docs/PLAN.md` 和 `docs/RESEARCH.md` 丢给新会话读，再让它从 M0 开始。
 
 命令行可选：`dsh web` 启动后，在浏览器里重复上面的第 2、3 步即可；工作区也可以直接指向该目录。
 
 ## 新会话开场可以直接用的提示词
 
-> 读 README.md、docs/PLAN.md、docs/RESEARCH.md。这是 dsh-workspace-mcp 项目，目标是工作区级 MCP 管理插件。现在从 PLAN 里的 M0 探针开始：先写最小插件验证（1）工作区作用域里再建 McpClientHost 会不会被全局同名服务顶掉（2）工具可见性是否只对目标工作区会话/子代理（3）createScope + bindScopeParent 在 Web preset 会话上的行为与回退（4）agent/created 时 workspaceRegistry.resolveBySession 是否可用。把验证结果和结论写回 docs/，再决定 M1 怎么走。
+> 读 README.md、docs/PLAN.md、docs/RESEARCH.md。这是 dsh-mcp-workspace 项目，目标是工作区级 MCP 管理插件。现在从 PLAN 里的 M0 探针开始：先写最小插件验证（1）工作区作用域里再建 McpClientHost 会不会被全局同名服务顶掉（2）工具可见性是否只对目标工作区会话/子代理（3）createScope + bindScopeParent 在 Web preset 会话上的行为与回退（4）agent/created 时 workspaceRegistry.resolveBySession 是否可用。把验证结果和结论写回 docs/，再决定 M1 怎么走。
 
 ## 已定的设计（细节见 PLAN）
 
@@ -39,7 +39,7 @@ pnpm test      # node --test，离线
 - 只支持 stdio + streamable-http；sse/ws 及未映射字段明确报出，不静默丢。
 - 仓库配置默认「待批准」，批准绑 SHA-256 指纹；模型工具只读（v1 仅 `workspace_mcp_status`）。
 - 挂载：纯 per-agent（每个会话及每个子代理各一份 MCP 实例，挂 `agent.ctx`）；`agent/created` 解析工作区并挂载，新建顶层会话短暂重试，空闲释放、热重挂。不依赖 `createScope`/`bindScopeParent` 绑定 agent key。
-- 界面：右侧栏 Tab「MCP」+ 设置页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-workspace-mcp/`。
+- 界面：右侧栏 Tab「MCP」+ 设置页（仅编辑 `.dsh/mcp.json`）；状态/批准记录存 `$DSH_HOME/dsh-mcp-workspace/`。
 - 工程：bundle 插件（`cordis.patch.yml` 一行 Host + `./client`），依赖宿主自带包，不打包宿主副本。
 
 ## 环境与约束

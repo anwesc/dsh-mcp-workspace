@@ -21,7 +21,7 @@ test('fingerprintEntry: stable, changes with mount fields and name', () => {
 })
 
 test('TrustStore: approve/revoke persisted per workspace and bound to fingerprint', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-workspace-mcp-trust-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-mcp-workspace-trust-'))
   try {
     const store = new TrustStore({ stateDir: dir })
     const first = entry()
@@ -44,7 +44,7 @@ test('TrustStore: approve/revoke persisted per workspace and bound to fingerprin
 })
 
 test('TrustStore: corrupt file starts empty', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'dsh-workspace-mcp-trust-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-mcp-workspace-trust-'))
   try {
     const file = join(dir, 'approvals.json')
     writeFileSync(file, '{ broken', 'utf8')

@@ -27,7 +27,7 @@ function invoke(handler, options = {}) {
 }
 
 function setup(options = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'dsh-workspace-mcp-server-'))
+  const root = mkdtempSync(join(tmpdir(), 'dsh-mcp-workspace-server-'))
   const workspaceDir = join(root, 'workspace')
   mkdirSync(join(workspaceDir, '.dsh'), { recursive: true })
   writeFileSync(join(workspaceDir, '.dsh', 'mcp.json'), JSON.stringify({

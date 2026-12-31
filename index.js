@@ -5,7 +5,7 @@ import { TrustStore } from './src/trust.js'
 import { API_PATH, createWorkspaceMcpApi } from './src/server.js'
 import { registerWorkspaceMcpStatusTool } from './src/tool.js'
 
-export const name = 'dsh-workspace-mcp'
+export const name = 'dsh-mcp-workspace'
 export const inject = ['workspaceRegistry', 'agents', 'webServer', 'tools']
 
 export function apply(ctx, config = {}) {
