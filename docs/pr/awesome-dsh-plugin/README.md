@@ -2,13 +2,13 @@
 
 目标仓库：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin
 
-> 状态（2027-01-01）：资料已准备好；GitHub 仓库已加 `dsh-plugin`、`mcp`、`deepseek-harness` topics。**仓库创建满 1 天后才能提交**：创建于 `2026-12-31T11:54:05Z`，最早提交时间 `2027-01-01T11:54:05Z`（北京时间 19:54:05）。
+> 状态（2027-01-02）：仓库已创建满 1 天（创建于 `2026-12-31T11:54:05Z`），`dsh-plugin`、`mcp`、`deepseek-harness` topics 已加，npm `0.2.3` 已发布，分支 `add-dsh-mcp-workspace` 已推送到 fork，提交 PR。
 
 ## PR 内容
 
 - **PR 标题**：`Add anwesc/dsh-mcp-workspace`
 - **新增文件**：`data/plugins/anwesc__dsh-mcp-workspace.yml`（内容见同目录的 `anwesc__dsh-mcp-workspace.yml`）
-- **PR 正文**：见 `PR-body.md`。等仓库满 24 小时后，把其中「My repo is at least 1 day old」一项从 `[ ]` 改成 `[x]` 再提交。
+- **PR 正文**：见 `PR-body.md`。
 
 这个 PR 只加一个 YAML 文件；README 由上游合并后用 `scripts/generate-readme.mjs` 自动重建，不要手工编辑或提交生成的 README。
 
@@ -18,7 +18,7 @@
 - [x] 仓库有 `dsh-plugin` topic
 - [x] npm 已发布：`dsh-mcp-workspace@0.2.3`
 - [x] `category: tools`；描述无夸大
-- [ ] 仓库创建满 24 小时（见上）；满后勾选正文里的 repo age 项
+- [x] 仓库创建满 24 小时（见上）
 
 ## 本地操作（可选）
 
