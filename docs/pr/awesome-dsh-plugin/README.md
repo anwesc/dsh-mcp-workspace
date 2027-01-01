@@ -16,7 +16,7 @@
 
 - [x] `package.json` 声明了 `dsh.bundle`（`dsh.bundle.patch: ./cordis.patch.yml`）
 - [x] 仓库有 `dsh-plugin` topic
-- [x] npm 已发布：`dsh-mcp-workspace@0.2.1`
+- [x] npm 已发布：`dsh-mcp-workspace@0.2.2`
 - [x] `category: tools`；描述无夸大
 - [ ] 仓库创建满 24 小时（见上）；满后勾选正文里的 repo age 项
 

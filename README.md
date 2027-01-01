@@ -20,7 +20,7 @@
 也可以使用 DSH CLI：
 
 ```sh
-dsh plugin add dsh-mcp-workspace@0.2.1
+dsh plugin add dsh-mcp-workspace@0.2.2
 ```
 
 > 插件从宿主安装里解析 `@deepseek-ai/dsh-mcp-client`、`@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-workspace` 等宿主包；仓库里不要另装这些 peer 的副本（`pnpm-workspace.yaml` 已设 `autoInstallPeers: false`）。
