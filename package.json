@@ -1,7 +1,23 @@
 {
   "name": "dsh-mcp-workspace",
   "version": "0.2.1",
-  "description": "Workspace-scoped MCP servers for DeepSeek Harness: declare servers per workspace, share read-only configs from other tools, approve servers by default, and disable individual servers from the UI.",
+  "description": "Workspace-scoped MCP manager for DeepSeek Harness: read configs from Claude Code, Cursor, VS Code, Codex and Copilot, approve servers by default with per-server disable, and migrate global dsh-mcp-client rows.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anwesc/dsh-mcp-workspace.git"
+  },
+  "homepage": "https://github.com/anwesc/dsh-mcp-workspace#readme",
+  "bugs": {
+    "url": "https://github.com/anwesc/dsh-mcp-workspace/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "mcp-manager",
+    "workspace"
+  ],
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -11,6 +27,7 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -19,6 +36,7 @@
     "cordis.patch.yml",
     "src",
     "docs",
+    "locale",
     "README.md",
     "LICENSE"
   ],

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "MCP 工作区",
+    "description": "按工作区管理 MCP 服务器：兼容读取 Claude Code、Cursor、VS Code、Codex 与 Copilot 配置，默认批准并支持逐个停用，可把全局 dsh-mcp-client 条目迁移到对应工作区。",
+    "detail": "docs/OVERVIEW.zh.md"
+  }
+}
