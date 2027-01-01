@@ -1,6 +1,6 @@
 {
   "name": "dsh-mcp-workspace",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Workspace-scoped MCP manager for DeepSeek Harness: read configs from Claude Code, Cursor, VS Code, Codex and Copilot, approve servers by default with per-server disable, and migrate global dsh-mcp-client rows.",
   "repository": {
     "type": "git",
