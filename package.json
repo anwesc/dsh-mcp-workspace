@@ -1,6 +1,6 @@
 {
   "name": "dsh-mcp-workspace",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Workspace-scoped MCP servers for DeepSeek Harness: declare servers per workspace, share read-only configs from other tools, approve servers by default, and disable individual servers from the UI.",
   "license": "MIT",
   "type": "module",
