@@ -122,10 +122,13 @@ pnpm install
 pnpm test
 ```
 
+发版通过 GitHub Actions：push 一个 `vX.Y.Z` tag 会跑测试、校验版本并用 npm Trusted Publishing 发布，详见 [docs/release.md](docs/release.md)。
+
 更多资料：
 
 - [docs/DETAIL.zh.md](docs/DETAIL.zh.md) — 插件页概述（中文）。
 - [docs/DETAIL.md](docs/DETAIL.md) — plugin page overview (English).
+- [docs/release.md](docs/release.md) — CI 与发版流程。
 - [docs/PLAN.md](docs/PLAN.md) — 完整设计、里程碑与已知取舍。
 - [docs/INSTALL.md](docs/INSTALL.md) — 安装与详细使用说明。
 - [docs/HANDOFF.md](docs/HANDOFF.md) — 开发交接。
