@@ -124,8 +124,8 @@ pnpm test
 
 更多资料：
 
-- [docs/OVERVIEW.zh.md](docs/OVERVIEW.zh.md) — 插件页概述（中文）。
-- [docs/OVERVIEW.md](docs/OVERVIEW.md) — plugin page overview (English).
+- [docs/DETAIL.zh.md](docs/DETAIL.zh.md) — 插件页概述（中文）。
+- [docs/DETAIL.md](docs/DETAIL.md) — plugin page overview (English).
 - [docs/PLAN.md](docs/PLAN.md) — 完整设计、里程碑与已知取舍。
 - [docs/INSTALL.md](docs/INSTALL.md) — 安装与详细使用说明。
 - [docs/HANDOFF.md](docs/HANDOFF.md) — 开发交接。

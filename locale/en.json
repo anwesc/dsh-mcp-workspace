@@ -2,6 +2,6 @@
   "meta": {
     "title": "MCP Workspace",
     "description": "Manage MCP servers per workspace: read compatible configs from Claude Code, Cursor, VS Code, Codex and Copilot, approve servers by default with per-server disable, and migrate global dsh-mcp-client rows.",
-    "detail": "docs/OVERVIEW.md"
+    "detail": "docs/DETAIL.md"
   }
 }
