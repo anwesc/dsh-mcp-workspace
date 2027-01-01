@@ -92,6 +92,11 @@ window.__ModuleLoader__.load({
       'globalReason.env': '含 env',
       'globalReason.headers': '含 headers',
       'globalReason.transport': '传输类型不支持',
+      'globalsTab': '全局 MCP',
+      'noGlobals': '没有全局 MCP。',
+      'prevPage': '上一页',
+      'nextPage': '下一页',
+      'pageInfo': '第 {page} / {pages} 页',
       'header.panelTitle': 'MCP 管理',
       'header.openManager': '全部工作区',
       'header.close': '关闭',
@@ -179,6 +184,11 @@ window.__ModuleLoader__.load({
       'globalReason.env': 'contains env',
       'globalReason.headers': 'contains headers',
       'globalReason.transport': 'unsupported transport',
+      'globalsTab': 'Global MCP',
+      'noGlobals': 'No global MCP servers.',
+      'prevPage': 'Previous',
+      'nextPage': 'Next',
+      'pageInfo': 'Page {page} / {pages}',
       'header.panelTitle': 'MCP',
       'header.openManager': 'All workspaces',
       'header.close': 'Close',
@@ -353,6 +363,8 @@ window.__ModuleLoader__.load({
       const [globalBusy, setGlobalBusy] = useState('')
       const [globalNotice, setGlobalNotice] = useState('')
       const [globalError, setGlobalError] = useState('')
+      const [tab, setTab] = useState('workspaces')
+      const [globalPage, setGlobalPage] = useState(1)
       const dirtyRef = useRef({})
 
       const load = useCallback(async () => {
@@ -480,6 +492,10 @@ window.__ModuleLoader__.load({
       const selectedServers = selected?.servers || []
       const selectedDiagnostics = selected?.diagnostics || []
       const probe = probes[selectedId]
+      const globalPageSize = 8
+      const globalPages = Math.max(1, Math.ceil(globals.length / globalPageSize))
+      const currentGlobalPage = Math.min(globalPage, globalPages)
+      const visibleGlobals = globals.slice((currentGlobalPage - 1) * globalPageSize, currentGlobalPage * globalPageSize)
 
       return h('div', { style: { ...text, display: 'flex', flexDirection: 'column', gap: '14px' } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } },
@@ -488,17 +504,41 @@ window.__ModuleLoader__.load({
             data && h('div', { style: muted }, `${t('trustMode')}: ${t(`mode.${data.mode}`)}`)),
           h('button', { style: button, disabled: loading, onClick: () => { void load() } }, t('refresh'))),
         errors._global && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, errors._global),
-        (globals.length > 0 || globalDiagnostics.length > 0) && h('div', { style: { ...card, padding: '12px', gap: '8px' } },
+        h('div', { style: { display: 'flex', gap: '6px', borderBottom: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,0.25))', paddingBottom: '4px' } },
+          h('button', {
+            type: 'button', onClick: () => setTab('workspaces'),
+            style: {
+              ...button,
+              borderColor: tab === 'workspaces' ? 'var(--dsw-alias-brand-primary, var(--dsw-alias-accent-primary, rgba(90,140,255,0.8)))' : 'transparent',
+              background: tab === 'workspaces' ? 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.12))' : 'transparent',
+              fontWeight: tab === 'workspaces' ? 600 : 400,
+            },
+          }, `${t('workspacesTitle')} ${workspaces.length}`),
+          h('button', {
+            type: 'button', onClick: () => setTab('globals'),
+            style: {
+              ...button,
+              borderColor: tab === 'globals' ? 'var(--dsw-alias-brand-primary, var(--dsw-alias-accent-primary, rgba(90,140,255,0.8)))' : 'transparent',
+              background: tab === 'globals' ? 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.12))' : 'transparent',
+              fontWeight: tab === 'globals' ? 600 : 400,
+            },
+          }, `${t('globalsTab')} ${globals.length}`)),
+        tab === 'globals' && h('div', { style: { ...card, padding: '12px', gap: '8px' } },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
             h('div', { style: { flex: 1, fontWeight: 600 } }, t('globalsTitle')),
             globalNotice && h('span', { style: muted }, globalNotice)),
           h('div', { style: muted }, t('globalsHelp')),
           globalError !== '' && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, globalError),
           globalDiagnostics.map((item, index) => h('div', { key: `global-diagnostic-${index}`, style: { color: item.severity === 'error' ? 'var(--dsw-alias-error, #c0392b)' : 'var(--dsw-alias-text-secondary, inherit)', fontSize: '12px' } }, `${item.severity}: ${item.code} — ${item.message}`)),
-          globals.map((entry) => h(GlobalMcpRow, { key: entry.id || entry.name, entry, t, busy: globalBusy, onMigrate: migrateGlobal }))),
-        data === null && loading && h('div', { style: muted }, t('loading')),
-        data !== null && workspaces.length === 0 && h('div', { style: muted }, t('noWorkspaces')),
-        workspaces.length > 0 && h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } },
+          globals.length === 0 && h('div', { style: muted }, t('noGlobals')),
+          visibleGlobals.map((entry) => h(GlobalMcpRow, { key: entry.id || entry.name, entry, t, busy: globalBusy, onMigrate: migrateGlobal })),
+          globals.length > globalPageSize && h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end', paddingTop: '4px' } },
+            h('button', { style: button, disabled: currentGlobalPage <= 1, onClick: () => setGlobalPage(currentGlobalPage - 1) }, t('prevPage')),
+            h('span', { style: muted }, t('pageInfo').replace('{page}', String(currentGlobalPage)).replace('{pages}', String(globalPages))),
+            h('button', { style: button, disabled: currentGlobalPage >= globalPages, onClick: () => setGlobalPage(currentGlobalPage + 1) }, t('nextPage')))),
+        tab === 'workspaces' && data === null && loading && h('div', { style: muted }, t('loading')),
+        tab === 'workspaces' && data !== null && workspaces.length === 0 && h('div', { style: muted }, t('noWorkspaces')),
+        tab === 'workspaces' && workspaces.length > 0 && h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } },
           h('aside', { style: { flex: '0 0 240px', minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: 'calc(100vh - 140px)', overflowY: 'auto', paddingRight: '4px' } },
             h('div', { style: { ...muted, padding: '0 2px' } }, t('workspacesTitle')),
             workspaces.map((workspace) => {

@@ -57,7 +57,7 @@ trust:
 
 ## 全局 MCP 迁移
 
-左侧「MCP 管理」页顶部会列出 `~/.dsh/cordis.patch.yml` 里的全局 `@deepseek-ai/dsh-mcp-client` 行：
+左侧「MCP 管理」页顶部有「工作区」和「全局 MCP」两个页签；全局页签列出 `~/.dsh/cordis.patch.yml` 里的全局 `@deepseek-ai/dsh-mcp-client` 行，每页 8 条并带上一页/下一页：
 
 - 根据全局条目的 `cwd` 自动匹配已注册工作区；匹配到才能单条 **迁移到此工作区**（写入 `<工作区>/.dsh/mcp.json`，并从 `~/.dsh/cordis.patch.yml` 的 mist-sdk 受管块移除该行）。
 - 目标工作区已存在同名服务器（例如 `.mcp.json` 里已有同名项）时，只显示 **仅清理全局**，不覆盖工作区配置。
