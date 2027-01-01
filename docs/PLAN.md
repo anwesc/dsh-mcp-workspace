@@ -8,7 +8,7 @@
 - 每个工作区自带一份 MCP 声明，只对该工作区内工作的会话生效（子代理一并继承）。
 - 能直接读 Claude Code / Cursor / VS Code / Codex 的 MCP 配置格式，不强制先转格式。
 - 每个工作区的 MCP 声明默认批准（可逐个停用；显式配置 `trust.mode: prompt` 可改回人工批准）。
-- 有管理界面（会话顶部 MCP 管理浮层覆盖当前会话工作区 + 左侧边栏「MCP 管理」独立页覆盖全部工作区，order 0.9）和只读诊断工具。
+- 有管理界面（会话顶部 MCP 管理浮层覆盖当前会话工作区 + 左侧边栏「MCP 管理」独立页覆盖全部工作区，order 0.8）和只读诊断工具。
 
 **不做（v1）**：SSE / WebSocket 传输；写回别家工具的配置文件；跨机器远程工作区；跨 agent 的 MCP 进程池（宿主无此 API）；MCP prompt 模板（宿主不支持）。
 
@@ -63,7 +63,7 @@
 
 - **会话顶部 MCP 管理浮层**（`conversation.session.header.utilities` 按钮 + fixed 浮层）：只显示当前会话所属工作区的服务器；状态（连接中/已连接/失败/待批准/需要重新批准/被全局覆盖/不支持/错误）、工具数量、来源文件、变量缺失原因；操作：批准、开关、重试、测试连接（one-shot probe）、查看未映射字段；另有「全部工作区」入口打开左侧「MCP 管理」页。不再注册右侧栏 MCP 标签页。
 - **全局 MCP 迁移**：管理页扫描 `~/.dsh/cordis.patch.yml` 的 `@deepseek-ai/dsh-mcp-client` 行，按 `cwd` 推断所属工作区；单条迁移写入该工作区 `.dsh/mcp.json` 并从 mist-sdk 受管块移除；工作区已有同名项时只清理全局；`!!js`、凭据、OAuth、env/headers 及非受管块条目仅展示。
-- **左侧边栏「MCP 管理」独立页**（`sidebar.panellist` order 0.9 + `main` 面板）：左侧工作区列表、右侧选中工作区的服务器与配置；服务器行有批准/撤销批准/测试连接/重试/启用停用；编辑 `.dsh/mcp.json` 带格式说明、示例与「填入示例模板」（只写本插件原生文件；别家只读）。
+- **左侧边栏「MCP 管理」独立页**（`sidebar.panellist` order 0.8 + `main` 面板）：左侧工作区列表、右侧选中工作区的服务器与配置；服务器行有批准/撤销批准/测试连接/重试/启用停用；编辑 `.dsh/mcp.json` 带格式说明、示例与「填入示例模板」（只写本插件原生文件；别家只读）。
 - Host 服务通过同源 JSON HTTP 路由 `/workspace-mcp/api` 暴露给浏览器（M3 决策：无构建步骤，未用 Typert `@Remote`；见 M3.md）。
 - agent 工具：v1 只提供只读的 `workspace_mcp_status`（当前工作区的服务器、状态、诊断）。不提供写配置/批准的工具。
 

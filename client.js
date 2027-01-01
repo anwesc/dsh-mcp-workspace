@@ -877,11 +877,11 @@ window.__ModuleLoader__.load({
             },
           }),
         }, McpHeaderButton))
-        // 左侧边栏「插件」下面的独立入口，id 与 main 面板 key 相同；order 0.9 排在插件市场（order 1）上面。
+        // 左侧边栏「插件」下面的独立入口，id 与 main 面板 key 相同；order 0.8 排在插件市场（order 1）上面。
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: 'workspace-mcp',
-          order: 0.9,
+          order: 0.8,
           label: () => t('settings.label'),
           locale: NS,
         }, McpNavIcon))
