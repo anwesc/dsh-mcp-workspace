@@ -97,6 +97,8 @@ window.__ModuleLoader__.load({
       'prevPage': '上一页',
       'nextPage': '下一页',
       'pageInfo': '第 {page} / {pages} 页',
+      'workspaceSearchPlaceholder': '搜索工作区（名称 / 路径）',
+      'noWorkspaceMatch': '没有匹配的工作区。',
       'header.panelTitle': 'MCP 管理',
       'header.openManager': '全部工作区',
       'header.close': '关闭',
@@ -189,6 +191,8 @@ window.__ModuleLoader__.load({
       'prevPage': 'Previous',
       'nextPage': 'Next',
       'pageInfo': 'Page {page} / {pages}',
+      'workspaceSearchPlaceholder': 'Search workspaces (name / path)',
+      'noWorkspaceMatch': 'No matching workspaces.',
       'header.panelTitle': 'MCP',
       'header.openManager': 'All workspaces',
       'header.close': 'Close',
@@ -365,6 +369,7 @@ window.__ModuleLoader__.load({
       const [globalError, setGlobalError] = useState('')
       const [tab, setTab] = useState('workspaces')
       const [globalPage, setGlobalPage] = useState(1)
+      const [workspaceQuery, setWorkspaceQuery] = useState('')
       const dirtyRef = useRef({})
 
       const load = useCallback(async () => {
@@ -488,7 +493,17 @@ window.__ModuleLoader__.load({
       }
 
       const workspaces = data?.workspaces || []
-      const selected = workspaces.find((workspace) => workspace.workspace.id === selectedId) || null
+      const normalizedQuery = workspaceQuery.trim().toLowerCase()
+      const visibleWorkspaces = normalizedQuery === '' ? workspaces : workspaces.filter((workspace) => {
+        const info = workspace.workspace
+        return `${info.title || ''}\n${info.id || ''}\n${info.rootDir || ''}`.toLowerCase().includes(normalizedQuery)
+      })
+      useEffect(() => {
+        if (visibleWorkspaces.length === 0) return
+        if (visibleWorkspaces.some((workspace) => workspace.workspace.id === selectedId)) return
+        setSelectedId(visibleWorkspaces[0].workspace.id)
+      }, [workspaces, workspaceQuery, selectedId])
+      const selected = visibleWorkspaces.find((workspace) => workspace.workspace.id === selectedId) || null
       const selectedServers = selected?.servers || []
       const selectedDiagnostics = selected?.diagnostics || []
       const probe = probes[selectedId]
@@ -541,7 +556,20 @@ window.__ModuleLoader__.load({
         tab === 'workspaces' && workspaces.length > 0 && h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } },
           h('aside', { style: { flex: '0 0 240px', minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: 'calc(100vh - 140px)', overflowY: 'auto', paddingRight: '4px' } },
             h('div', { style: { ...muted, padding: '0 2px' } }, t('workspacesTitle')),
-            workspaces.map((workspace) => {
+            h('input', {
+              type: 'search',
+              value: workspaceQuery,
+              placeholder: t('workspaceSearchPlaceholder'),
+              'aria-label': t('workspaceSearchPlaceholder'),
+              onChange: (event) => setWorkspaceQuery(event.target.value),
+              style: {
+                ...mono, width: '100%', boxSizing: 'border-box', padding: '6px 8px', borderRadius: '6px',
+                border: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,0.35))',
+                background: 'var(--dsw-alias-bg-secondary, transparent)', color: 'inherit',
+              },
+            }),
+            visibleWorkspaces.length === 0 && h('div', { style: { ...muted, padding: '4px 2px' } }, t('noWorkspaceMatch')),
+            visibleWorkspaces.map((workspace) => {
               const id = workspace.workspace.id
               const servers = workspace.servers || []
               const pending = servers.filter((server) => server.status === 'pending').length

@@ -23,7 +23,7 @@
 - 配置来源：可写 `<工作区>/.dsh/mcp.json`；只读兼容 `.mcp.json`（Claude Code）、`.cursor/mcp.json`、`.vscode/mcp.json`、`.codex/config.toml`。
 - 挂载：M0 实测 Web preset 会话不能共享工作区实例 → 纯 per-agent 挂载（每个会话及其子代理各一份），`agent/created` 挂载、空闲释放、热重挂。
 - 信任：默认批准（`trust.mode: auto`），可在管理页/会话顶部浮层逐个停用；停用记录持久化在 `$DSH_HOME/dsh-mcp-workspace/disabled.json`（`.dsh/mcp.json` 条目写回 `enabled`）。可显式配置 `trust.mode: prompt` 改为人工批准（批准绑 SHA-256 指纹）。模型工具只读，不能写配置或启停。
-- 界面：会话顶部 MCP 管理浮层（当前会话工作区）+ 左侧边栏「MCP 管理」独立页（「工作区 / 全局 MCP」页签；全局列表分页，每页 8 条；工作区可编辑 `.dsh/mcp.json`）。
+- 界面：会话顶部 MCP 管理浮层（当前会话工作区）+ 左侧边栏「MCP 管理」独立页（「工作区 / 全局 MCP」页签；工作区支持名称/路径搜索；全局列表分页，每页 8 条；工作区可编辑 `.dsh/mcp.json`）。
 - 迁移：管理页列出 `~/.dsh/cordis.patch.yml` 的全局 `@deepseek-ai/dsh-mcp-client` 行，按 `cwd` 匹配工作区后支持单条迁移；工作区已有同名时只清理全局；`!!js`/凭据/OAuth/env/headers 条目仅展示。
 
 ## 相关插件（调研见 RESEARCH）
