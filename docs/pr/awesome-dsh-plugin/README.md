@@ -2,7 +2,7 @@
 
 目标仓库：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin
 
-> 状态（2027-01-02）：仓库已创建满 1 天（创建于 `2026-12-31T11:54:05Z`），`dsh-plugin`、`mcp`、`deepseek-harness` topics 已加，npm `0.2.3` 已发布，分支 `add-dsh-mcp-workspace` 已推送到 fork，提交 PR。
+> 状态（2027-01-02）：PR 已提交：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/28959 （OPEN，CI check 通过，仅新增 `data/plugins/anwesc__dsh-mcp-workspace.yml`）。
 
 ## PR 内容
 
