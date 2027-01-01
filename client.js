@@ -74,6 +74,24 @@ window.__ModuleLoader__.load({
       'header.running': '运行',
       'header.abnormal': '异常',
       'header.stopped': '停止',
+      'globalsTitle': '全局 MCP（~/.dsh/cordis.patch.yml）',
+      'globalsHelp': '按 cwd 能匹配到工作区的条目可单条迁移；工作区已存在同名服务器时只清理全局；含 !!js、凭据、OAuth 或 env/headers 的条目仅展示，需单独处理。',
+      'globalTarget': '目标工作区',
+      'globalNoWorkspace': '查不到所属工作区，仅显示',
+      'globalMigrate': '迁移到此工作区',
+      'globalClean': '仅清理全局',
+      'globalDuplicate': '工作区已存在同名服务器',
+      'globalNeedsManual': '需单独处理',
+      'globalNotRemovable': '不在 mist-sdk 受管块，仅显示',
+      'globalBlock': 'mist-sdk 受管块',
+      'globalMigrated': '已迁移到工作区',
+      'globalCleaned': '已清理全局重复项',
+      'globalReason.js-expression': '含 !!js 表达式',
+      'globalReason.oauth': '含 OAuth',
+      'globalReason.credentials': '含凭据引用',
+      'globalReason.env': '含 env',
+      'globalReason.headers': '含 headers',
+      'globalReason.transport': '传输类型不支持',
       'header.panelTitle': 'MCP 管理',
       'header.openManager': '全部工作区',
       'header.close': '关闭',
@@ -143,6 +161,24 @@ window.__ModuleLoader__.load({
       'header.running': 'Running',
       'header.abnormal': 'Errors',
       'header.stopped': 'Stopped',
+      'globalsTitle': 'Global MCP (~/.dsh/cordis.patch.yml)',
+      'globalsHelp': 'Rows whose cwd matches a workspace can be migrated individually; same-named workspace servers are only cleaned from global; rows with !!js, credentials, OAuth or env/headers are display-only and need separate handling.',
+      'globalTarget': 'Target workspace',
+      'globalNoWorkspace': 'No workspace inferred; display only',
+      'globalMigrate': 'Migrate to this workspace',
+      'globalClean': 'Clean global entry only',
+      'globalDuplicate': 'Same-named server already exists in workspace',
+      'globalNeedsManual': 'Handle separately',
+      'globalNotRemovable': 'Not in the mist-sdk managed block; display only',
+      'globalBlock': 'mist-sdk managed block',
+      'globalMigrated': 'Migrated to workspace',
+      'globalCleaned': 'Cleaned global duplicate',
+      'globalReason.js-expression': 'contains !!js expression',
+      'globalReason.oauth': 'contains OAuth',
+      'globalReason.credentials': 'contains credential reference',
+      'globalReason.env': 'contains env',
+      'globalReason.headers': 'contains headers',
+      'globalReason.transport': 'unsupported transport',
       'header.panelTitle': 'MCP',
       'header.openManager': 'All workspaces',
       'header.close': 'Close',
@@ -279,6 +315,28 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function GlobalMcpRow({ entry, t, busy, onMigrate }) {
+      const isBusy = busy === entry.id
+      const reasons = entry.unsupported || []
+      return h('div', { style: { ...card, background: 'var(--dsw-alias-bg-secondary, rgba(128,128,128,0.05))' } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+          h('span', { style: { ...mono, fontWeight: 600 } }, entry.name),
+          h(Badge, { tone: 'neutral' }, entry.transport || '—'),
+          reasons.length > 0 && h(Badge, { tone: 'warn' }, t('globalNeedsManual')),
+          entry.duplicate && reasons.length === 0 && h(Badge, { tone: 'neutral' }, t('globalDuplicate')),
+          !entry.removable && reasons.length === 0 && h(Badge, { tone: 'neutral' }, t('globalNotRemovable')),
+          h('span', { style: { flex: 1 } }),
+          entry.canMigrate && h('button', { style: button, disabled: isBusy, onClick: () => onMigrate(entry.id) },
+            isBusy ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h(Spinner, { size: 10 }), t('globalMigrate')) : t('globalMigrate')),
+          entry.canCleanGlobal && h('button', { style: button, disabled: isBusy, onClick: () => onMigrate(entry.id) },
+            isBusy ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, h(Spinner, { size: 10 }), t('globalClean')) : t('globalClean'))),
+        h('div', { style: muted }, `${t('source')}: ${entry.source?.file || ''}${entry.source?.managedBlock ? ` · ${t('globalBlock')}` : ''}${entry.command ? ` · ${entry.command}` : ''}${entry.url ? ` · ${entry.url}` : ''}`),
+        entry.workspaceTitle ? h('div', { style: muted }, `${t('globalTarget')}: ${entry.workspaceTitle} (${entry.workspaceRoot || ''})`) : h('div', { style: muted }, t('globalNoWorkspace')),
+        entry.duplicate && h('div', { style: muted }, `${t('globalDuplicate')}: ${entry.duplicate.source || ''}`),
+        reasons.length > 0 && h('div', { style: { ...muted, color: 'var(--dsw-alias-warning, #a86a00)' } }, reasons.map((code) => t(`globalReason.${code}`)).join(' · ')),
+      )
+    }
+
     function McpSettingsPage({ t }) {
       const [data, setData] = useState(null)
       const [selectedId, setSelectedId] = useState('')
@@ -290,13 +348,23 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = useState(true)
       const [saving, setSaving] = useState('')
       const [busy, setBusy] = useState('')
+      const [globals, setGlobals] = useState([])
+      const [globalDiagnostics, setGlobalDiagnostics] = useState([])
+      const [globalBusy, setGlobalBusy] = useState('')
+      const [globalNotice, setGlobalNotice] = useState('')
+      const [globalError, setGlobalError] = useState('')
       const dirtyRef = useRef({})
 
       const load = useCallback(async () => {
         setLoading(true)
         try {
-          const result = await apiJson(`${API}?all=1`)
+          const [result, globalResult] = await Promise.all([
+            apiJson(`${API}?all=1`),
+            apiJson(`${API}?globals=1`),
+          ])
           setData(result)
+          setGlobals(globalResult.globals || [])
+          setGlobalDiagnostics(globalResult.diagnostics || [])
           setDrafts((current) => {
             const next = {}
             for (const workspace of result.workspaces || []) {
@@ -392,6 +460,21 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function migrateGlobal(id) {
+        setGlobalBusy(id)
+        setGlobalError('')
+        setGlobalNotice('')
+        try {
+          const result = await apiJson(API, { method: 'POST', body: JSON.stringify({ action: 'migrateGlobal', id }) })
+          setGlobalNotice(result.cleaned ? t('globalCleaned') : t('globalMigrated'))
+          await load()
+        } catch (failure) {
+          setGlobalError(t('requestFailed') + failure.message)
+        } finally {
+          setGlobalBusy('')
+        }
+      }
+
       const workspaces = data?.workspaces || []
       const selected = workspaces.find((workspace) => workspace.workspace.id === selectedId) || null
       const selectedServers = selected?.servers || []
@@ -405,6 +488,14 @@ window.__ModuleLoader__.load({
             data && h('div', { style: muted }, `${t('trustMode')}: ${t(`mode.${data.mode}`)}`)),
           h('button', { style: button, disabled: loading, onClick: () => { void load() } }, t('refresh'))),
         errors._global && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, errors._global),
+        (globals.length > 0 || globalDiagnostics.length > 0) && h('div', { style: { ...card, padding: '12px', gap: '8px' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+            h('div', { style: { flex: 1, fontWeight: 600 } }, t('globalsTitle')),
+            globalNotice && h('span', { style: muted }, globalNotice)),
+          h('div', { style: muted }, t('globalsHelp')),
+          globalError !== '' && h('div', { style: { color: 'var(--dsw-alias-error, #c0392b)', fontSize: '12px' } }, globalError),
+          globalDiagnostics.map((item, index) => h('div', { key: `global-diagnostic-${index}`, style: { color: item.severity === 'error' ? 'var(--dsw-alias-error, #c0392b)' : 'var(--dsw-alias-text-secondary, inherit)', fontSize: '12px' } }, `${item.severity}: ${item.code} — ${item.message}`)),
+          globals.map((entry) => h(GlobalMcpRow, { key: entry.id || entry.name, entry, t, busy: globalBusy, onMigrate: migrateGlobal }))),
         data === null && loading && h('div', { style: muted }, t('loading')),
         data !== null && workspaces.length === 0 && h('div', { style: muted }, t('noWorkspaces')),
         workspaces.length > 0 && h('div', { style: { display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' } },

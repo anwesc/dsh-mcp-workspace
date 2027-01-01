@@ -29,6 +29,8 @@ export function apply(ctx, config = {}) {
     trustStore,
     trustMode,
     inputs,
+    dshHome: config.dshHome,
+    rootPatchPath: config.rootPatchPath,
   })
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: API_PATH, handler: api }), 'workspace-mcp: api')
   ctx.effect(() => registerWorkspaceMcpStatusTool(ctx, { runtime, trustStore, trustMode, inputs }), 'workspace-mcp: status tool')

@@ -4,7 +4,7 @@
 
 > 发布包名、仓库名、目录名均为 **`dsh-mcp-workspace`**（npm 上的 `dsh-workspace-mcp` 已被另一个项目占用，不要装错）。
 
-> 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：默认批准（可在管理页/会话顶部浮层逐个停用）、会话顶部 MCP 管理浮层、左侧边栏独立「MCP 管理」页（order 0.9）、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`；真实浏览器 UI 已验收主流程（批准、测试连接、详情、撤销批准、管理页展示）。交互式 OAuth 授权 UI 与部分按钮（保存/重试/启停）未点验（见 [docs/M4.md](docs/M4.md)）。
+> 状态：**M0–M4 已完成**（2026-12-31），版本 0.1.0：默认批准（可在管理页/会话顶部浮层逐个停用）、会话顶部 MCP 管理浮层、左侧边栏独立「MCP 管理」页（order 0.9）、全局 MCP 迁移/清理、同源 API、测试连接/重试、只读状态工具，已通过 `npm pack --dry-run`；真实浏览器 UI 已验收主流程（批准、测试连接、详情、撤销批准、管理页展示）。交互式 OAuth 授权 UI 与部分按钮（保存/重试/启停）未点验（见 [docs/M4.md](docs/M4.md)）。
 
 ## 文档
 
@@ -24,6 +24,7 @@
 - 挂载：M0 实测 Web preset 会话不能共享工作区实例 → 纯 per-agent 挂载（每个会话及其子代理各一份），`agent/created` 挂载、空闲释放、热重挂。
 - 信任：默认批准（`trust.mode: auto`），可在管理页/会话顶部浮层逐个停用；停用记录持久化在 `$DSH_HOME/dsh-mcp-workspace/disabled.json`（`.dsh/mcp.json` 条目写回 `enabled`）。可显式配置 `trust.mode: prompt` 改为人工批准（批准绑 SHA-256 指纹）。模型工具只读，不能写配置或启停。
 - 界面：会话顶部 MCP 管理浮层（当前会话工作区）+ 左侧边栏「MCP 管理」独立页（所有工作区，编辑 `.dsh/mcp.json`）。
+- 迁移：管理页列出 `~/.dsh/cordis.patch.yml` 的全局 `@deepseek-ai/dsh-mcp-client` 行，按 `cwd` 匹配工作区后支持单条迁移；工作区已有同名时只清理全局；`!!js`/凭据/OAuth/env/headers 条目仅展示。
 
 ## 相关插件（调研见 RESEARCH）
 

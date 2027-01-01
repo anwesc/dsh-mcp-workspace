@@ -1,7 +1,8 @@
 /** Same-origin HTTP JSON API for the MCP sidebar tab and settings page. */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { loadWorkspaceConfig } from './config.js'
+import { readRootGlobalServers, removeRootGlobalServer, resolveRootPatchPath } from './global-mcp.js'
 import { fingerprintEntry } from './trust.js'
 import { isMountable, isPlainObject, toMcpClientConfig } from './model.js'
 
@@ -91,10 +92,12 @@ function entrySummary(entry) {
  *   trustStore: import('./trust.js').TrustStore,
  *   trustMode: 'prompt'|'auto',
  *   inputs?: Record<string, unknown>,
+ *   dshHome?: string,
+ *   rootPatchPath?: string,
  * }} options
  */
 export function createWorkspaceMcpApi(options) {
-  const { ctx, runtime, trustStore, trustMode, inputs = {} } = options
+  const { ctx, runtime, trustStore, trustMode, inputs = {}, dshHome, rootPatchPath } = options
   const registry = () => ctx.get('workspaceRegistry')
   const workspaceById = (workspaceId) => registry()?.get(workspaceId)
 
@@ -153,8 +156,154 @@ export function createWorkspaceMcpApi(options) {
     return config
   }
 
+  const globalOptions = () => ({
+    ...(dshHome === undefined ? {} : { dshHome }),
+    ...(rootPatchPath === undefined ? {} : { rootPatchPath }),
+  })
+
+  function normalizedPath(value) {
+    const cleaned = resolve(value).replace(/[\\/]+$/, '')
+    return process.platform === 'win32' ? cleaned.toLowerCase() : cleaned
+  }
+
+  /** Infer the owning workspace from a global row's cwd; longest matching workspace root wins. */
+  function inferWorkspaceByCwd(cwd) {
+    if (typeof cwd !== 'string' || cwd.trim() === '') return undefined
+    const target = normalizedPath(cwd)
+    const matches = []
+    for (const workspace of registry()?.list() ?? []) {
+      let rootDir
+      try {
+        rootDir = registry().environments.mainDirectory(workspace.defaultEnvironmentId)
+      } catch {
+        continue
+      }
+      if (typeof rootDir !== 'string' || rootDir === '') continue
+      const root = normalizedPath(rootDir)
+      if (target === root || target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`)) matches.push({ workspace, rootDir })
+    }
+    matches.sort((left, right) => right.rootDir.length - left.rootDir.length)
+    return matches[0]
+  }
+
+  async function describeGlobals() {
+    const scan = readRootGlobalServers(globalOptions())
+    const globals = []
+    for (const entry of scan.entries) {
+      const match = inferWorkspaceByCwd(entry.cwd)
+      let duplicate = null
+      if (match !== undefined) {
+        try {
+          const { config } = await loadFor(match.workspace)
+          const found = (config.servers ?? []).find((server) => server.name === entry.name)
+          if (found !== undefined) duplicate = { source: found.source?.file ?? '', transport: found.transport ?? '' }
+        } catch { /* the action re-checks the workspace before writing */ }
+      }
+      const unsupported = [...entry.unsupported]
+      const canAct = entry.removable && unsupported.length === 0 && match !== undefined
+      globals.push({
+        id: entry.id,
+        name: entry.name,
+        transport: entry.transport,
+        command: entry.command,
+        url: entry.url,
+        cwd: entry.cwd,
+        source: { file: '~/.dsh/cordis.patch.yml', managedBlock: entry.managedByMistSdk },
+        workspaceId: match?.workspace.id ?? null,
+        workspaceTitle: match?.workspace.title ?? null,
+        workspaceRoot: match?.rootDir ?? null,
+        duplicate,
+        unsupported,
+        removable: entry.removable,
+        canMigrate: canAct && duplicate === null,
+        canCleanGlobal: canAct && duplicate !== null,
+      })
+    }
+    return { globals, diagnostics: scan.diagnostics }
+  }
+
+  async function migrateGlobal(payload) {
+    const id = typeof payload.id === 'string' ? payload.id : ''
+    if (!id) throw new HttpError(400, 'id-required', 'id 必填')
+    const scan = readRootGlobalServers(globalOptions())
+    const entry = scan.entries.find((item) => item.id === id)
+    if (entry === undefined) throw new HttpError(404, 'global-not-found', '全局 MCP 条目不存在')
+    if (entry.unsupported.length > 0) {
+      throw new HttpError(400, 'global-unsupported', `该全局条目需单独处理：${entry.unsupported.join(', ')}`)
+    }
+    if (!entry.removable) throw new HttpError(400, 'global-not-removable', '该条目不在 mist-sdk 受管块，不能自动清理')
+    const match = inferWorkspaceByCwd(entry.cwd)
+    if (match === undefined) throw new HttpError(400, 'workspace-unresolved', '根据 cwd 找不到对应工作区，仅支持展示')
+    const { workspace, rootDir } = match
+    const { config } = await loadFor(workspace)
+    const duplicate = (config.servers ?? []).find((server) => server.name === entry.name)
+    if (duplicate !== undefined) {
+      removeRootGlobalServer(globalOptions(), id)
+      return { cleaned: true, migrated: false, duplicate: true, workspaceId: workspace.id, workspaceTitle: workspace.title, rootDir, name: entry.name }
+    }
+
+    const nativeFile = join(rootDir, '.dsh', 'mcp.json')
+    let originalNative = null
+    let doc = { mcpServers: {} }
+    if (existsSync(nativeFile)) {
+      let currentText
+      try {
+        currentText = readFileSync(nativeFile, 'utf8')
+      } catch (error) {
+        throw new HttpError(400, 'native-unreadable', `无法读取 .dsh/mcp.json：${error instanceof Error ? error.message : String(error)}`)
+      }
+      try {
+        doc = JSON.parse(currentText)
+      } catch (error) {
+        throw new HttpError(400, 'native-invalid', `工作区的 .dsh/mcp.json 不是合法 JSON：${error instanceof Error ? error.message : String(error)}`)
+      }
+      if (!isPlainObject(doc)) throw new HttpError(400, 'native-invalid', '工作区的 .dsh/mcp.json 顶层必须是对象')
+      if (doc.mcpServers !== undefined && !isPlainObject(doc.mcpServers)) {
+        throw new HttpError(400, 'native-invalid', '工作区的 .dsh/mcp.json 中 mcpServers 必须是对象')
+      }
+      originalNative = currentText
+    }
+    if (!isPlainObject(doc.mcpServers)) doc.mcpServers = {}
+    const copy = { ...entry.config }
+    delete copy.serverName
+    doc.mcpServers[entry.name] = copy
+
+    const patchFile = resolveRootPatchPath(globalOptions())
+    let originalPatch
+    try {
+      originalPatch = readFileSync(patchFile, 'utf8')
+    } catch { /* reported by removeRootGlobalServer below */ }
+    removeRootGlobalServer(globalOptions(), id)
+    let wroteNative = false
+    try {
+      mkdirSync(dirname(nativeFile), { recursive: true })
+      const temp = `${nativeFile}.${process.pid}.tmp`
+      writeFileSync(temp, `${JSON.stringify(doc, null, 2)}\n`, 'utf8')
+      renameSync(temp, nativeFile)
+      wroteNative = true
+      await runtime.refresh(workspace.id)
+    } catch (error) {
+      try {
+        if (wroteNative) {
+          if (originalNative !== null) writeFileSync(nativeFile, originalNative, 'utf8')
+          else rmSync(nativeFile, { force: true })
+        }
+      } catch { /* best-effort rollback */ }
+      try {
+        if (originalPatch !== undefined) writeFileSync(patchFile, originalPatch, 'utf8')
+      } catch { /* best-effort rollback */ }
+      throw error
+    }
+    return {
+      migrated: true, cleaned: false, duplicate: false,
+      workspaceId: workspace.id, workspaceTitle: workspace.title, rootDir,
+      name: entry.name, file: '.dsh/mcp.json',
+    }
+  }
+
   async function handlePost(payload) {
     const action = payload.action
+    if (action === 'migrateGlobal') return await migrateGlobal(payload)
     if (action === 'approve' || action === 'revoke') {
       const workspace = workspaceById(payload.workspaceId)
       if (workspace === undefined) throw new HttpError(404, 'workspace-not-found', '工作区不存在')
@@ -247,6 +396,9 @@ export function createWorkspaceMcpApi(options) {
       if (method === 'GET') {
         const url = new URL(request.url || '/', 'http://localhost')
         const snapshot = runtime.snapshot()
+        if (url.searchParams.get('globals') === '1') {
+          return sendJson(response, 200, { ok: true, mode: trustMode, ...(await describeGlobals()) })
+        }
         if (url.searchParams.get('all') === '1') {
           const workspaces = await Promise.all((registry()?.list() ?? []).map(async (workspace) => {
             try { return await describeWorkspace(workspace, snapshot) } catch (error) {

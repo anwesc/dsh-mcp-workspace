@@ -70,15 +70,18 @@ function setup(options = {}) {
     resolveWorkspace: () => workspace,
   }
   const trustStore = new TrustStore({ stateDir: join(root, 'state') })
+  const rootPatchPath = options.rootPatchPath ?? join(root, 'cordis.patch.yml')
   const handler = createWorkspaceMcpApi({
     ctx,
     runtime,
     trustStore,
     trustMode: options.trustMode ?? 'prompt',
     inputs: {},
+    rootPatchPath,
   })
   return {
     root,
+    rootPatchPath,
     workspaceDir,
     otherDir,
     workspace,
@@ -286,6 +289,87 @@ test('api: auto mode can disable a read-only source server and persist the overr
     assert.equal(otherOn.status, 'idle')
     assert.equal(otherOn.userDisabled, false)
     assert.equal(env.trustStore.isDisabled('ws-1', 'other'), false)
+  } finally {
+    env.cleanup()
+  }
+})
+
+test('api: global rows migrate to the cwd workspace, clean duplicates globally, and reject unsupported rows', async () => {
+  const env = setup()
+  const row = (id, name, extra = []) => [
+    `    - id: "${id}"`,
+    '      name: "@deepseek-ai/dsh-mcp-client"',
+    '      config:',
+    `        serverName: "${name}"`,
+    '        transport: "stdio"',
+    `        command: "${name}-mcp"`,
+    `        cwd: ${JSON.stringify(env.workspaceDir)}`,
+    '        failOnStartupError: false',
+    ...extra,
+  ].join('\n')
+  const patch = [
+    '# >>> mist-sdk DSH MCP (managed) >>>',
+    '- insert:',
+    row('global-migrated', 'migrated'),
+    row('global-probe', 'probe'),
+    row('global-manual', 'manual', ['        env:', '          API_KEY: "secret-value"']),
+    '# <<< mist-sdk DSH MCP (managed) <<<',
+    '',
+  ].join('\n')
+  try {
+    writeFileSync(env.rootPatchPath, patch, 'utf8')
+
+    const listed = await invoke(env.handler, { url: '/workspace-mcp/api?globals=1' })
+    assert.equal(listed.status, 200)
+    const byId = new Map(listed.body.globals.map((item) => [item.id, item]))
+    assert.equal(listed.body.globals.length, 3)
+    assert.equal(byId.get('global-migrated').workspaceId, 'ws-1')
+    assert.equal(byId.get('global-migrated').canMigrate, true)
+    assert.equal(byId.get('global-migrated').cwd, env.workspaceDir)
+    assert.equal(byId.get('global-probe').canMigrate, false)
+    assert.equal(byId.get('global-probe').canCleanGlobal, true)
+    assert.equal(byId.get('global-probe').duplicate.source, '.dsh/mcp.json')
+    assert.deepEqual(byId.get('global-manual').unsupported, ['env'])
+    assert.equal(byId.get('global-manual').canMigrate, false)
+    assert.equal(JSON.stringify(listed.body).includes('secret-value'), false)
+
+    const migrated = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'migrateGlobal', id: 'global-migrated' },
+    })
+    assert.equal(migrated.status, 200)
+    assert.equal(migrated.body.migrated, true)
+    assert.equal(migrated.body.cleaned, false)
+    const native = JSON.parse(readFileSync(join(env.workspaceDir, '.dsh', 'mcp.json'), 'utf8'))
+    assert.equal(native.mcpServers.migrated.command, 'migrated-mcp')
+    assert.equal(native.mcpServers.migrated.cwd, env.workspaceDir)
+    assert.equal('serverName' in native.mcpServers.migrated, false)
+    assert.deepEqual(env.calls.refresh, ['ws-1'])
+    let after = readFileSync(env.rootPatchPath, 'utf8')
+    assert.equal(after.includes('global-migrated'), false)
+    assert.equal(after.includes('global-probe'), true)
+
+    const nativeBefore = readFileSync(join(env.workspaceDir, '.dsh', 'mcp.json'), 'utf8')
+    const cleaned = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'migrateGlobal', id: 'global-probe' },
+    })
+    assert.equal(cleaned.status, 200)
+    assert.equal(cleaned.body.cleaned, true)
+    assert.equal(cleaned.body.duplicate, true)
+    assert.equal(readFileSync(join(env.workspaceDir, '.dsh', 'mcp.json'), 'utf8'), nativeBefore)
+    after = readFileSync(env.rootPatchPath, 'utf8')
+    assert.equal(after.includes('global-probe'), false)
+    assert.equal(after.includes('global-manual'), true)
+    assert.match(after, /# >>> mist-sdk DSH MCP \(managed\) >>>/)
+    assert.match(after, /# <<< mist-sdk DSH MCP \(managed\) <<</)
+
+    const rejected = await invoke(env.handler, {
+      method: 'POST',
+      body: { action: 'migrateGlobal', id: 'global-manual' },
+    })
+    assert.equal(rejected.status, 400)
+    assert.equal(rejected.body.code, 'global-unsupported')
   } finally {
     env.cleanup()
   }

@@ -40,6 +40,7 @@ pnpm test      # node --test，离线
 - 仓库配置默认批准（`trust.mode: auto`），可在管理页/会话顶部浮层逐个停用；停用记录持久化（`.dsh/mcp.json` 写 `enabled`，只读来源存 `disabled.json`）。可显式配置 `trust.mode: prompt` 改回人工批准（绑 SHA-256 指纹）。模型工具只读（v1 仅 `workspace_mcp_status`）。
 - 挂载：纯 per-agent（每个会话及每个子代理各一份 MCP 实例，挂 `agent.ctx`）；`agent/created` 解析工作区并挂载，新建顶层会话短暂重试，空闲释放、热重挂。不依赖 `createScope`/`bindScopeParent` 绑定 agent key。
 - 界面：会话顶部 MCP 管理浮层 + 左侧边栏「MCP 管理」独立页（仅编辑 `.dsh/mcp.json`）；状态/批准/停用记录存 `$DSH_HOME/dsh-mcp-workspace/`。
+- 全局迁移：管理页顶部列出 `~/.dsh/cordis.patch.yml` 的 `@deepseek-ai/dsh-mcp-client` 行，按 `cwd` 匹配工作区；可单条迁移或（同名重复时）仅清理全局；`!!js`/凭据/OAuth/env/headers 仅展示；当前 mist-sdk 的 bench/serial/msp 三条已识别且工作区 `.mcp.json` 已有同名项。
 - 工程：bundle 插件（`cordis.patch.yml` 一行 Host + `./client`），依赖宿主自带包，不打包宿主副本。
 
 ## 环境与约束
